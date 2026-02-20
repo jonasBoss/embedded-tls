@@ -137,6 +137,18 @@ impl TlsClock for NoClock {
     }
 }
 
+pub trait ServerCryptoProvider: CryptoProvider {
+    /// Provide a server certificate associated with the server key
+    fn server_cert(&mut self) -> Certificate<impl AsRef<[u8]>>;
+    /// Provide a signing key for server certificate authentication
+    fn server_signer(
+        &mut self,
+    ) -> Result<(impl signature::SignerMut<Self::Signature>, SignatureScheme), crate::TlsError>
+    {
+        self.signer()
+    }
+}
+
 pub trait CryptoProvider {
     type CipherSuite: TlsCipherSuite;
     type Signature: AsRef<[u8]>;
@@ -260,6 +272,57 @@ impl<CipherSuite: TlsCipherSuite, RNG: CryptoRngCore> CryptoProvider
 
     fn client_cert(&mut self) -> Option<Certificate<impl AsRef<[u8]>>> {
         self.client_cert.clone()
+    }
+}
+
+pub struct UnsecureServerProvider<'a, CipherSuite, RNG>(UnsecureProvider<'a, CipherSuite, RNG>);
+
+impl<'a, RNG: CryptoRngCore> UnsecureServerProvider<'a, (), RNG> {
+    pub fn new<CipherSuite: TlsCipherSuite>(
+        rng: RNG,
+        cert: Certificate<&'a [u8]>,
+        priv_key: &'a [u8],
+    ) -> UnsecureServerProvider<'a, CipherSuite, RNG> {
+        UnsecureServerProvider(
+            UnsecureProvider::new::<CipherSuite>(rng)
+                .with_priv_key(priv_key)
+                .with_cert(cert),
+        )
+    }
+}
+
+impl<'a, CipherSuite: TlsCipherSuite, RNG: CryptoRngCore> CryptoProvider
+    for UnsecureServerProvider<'a, CipherSuite, RNG>
+{
+    type CipherSuite = <UnsecureProvider<'a, CipherSuite, RNG> as CryptoProvider>::CipherSuite;
+    type Signature = <UnsecureProvider<'a, CipherSuite, RNG> as CryptoProvider>::Signature;
+
+    fn rng(&mut self) -> impl CryptoRngCore {
+        self.0.rng()
+    }
+
+    fn verifier(&mut self) -> Result<&mut impl TlsVerifier<Self::CipherSuite>, crate::TlsError> {
+        self.0.verifier()
+    }
+
+    fn signer(
+        &mut self,
+    ) -> Result<(impl signature::SignerMut<Self::Signature>, SignatureScheme), crate::TlsError>
+    {
+        self.0.signer()
+    }
+
+    fn client_cert(&mut self) -> Option<Certificate<impl AsRef<[u8]>>> {
+        self.0.client_cert()
+    }
+}
+
+impl<'a, CipherSuite: TlsCipherSuite, RNG: CryptoRngCore> ServerCryptoProvider
+    for UnsecureServerProvider<'a, CipherSuite, RNG>
+{
+    fn server_cert(&mut self) -> Certificate<impl AsRef<[u8]>> {
+        // SAFETY: the only public constructor guarantees a client cert exists
+        unsafe { self.0.client_cert().unwrap_unchecked() }
     }
 }
 

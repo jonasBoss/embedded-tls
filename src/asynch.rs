@@ -87,7 +87,7 @@ where
         self.flush_policy = policy;
     }
 
-    /// Open a TLS connection, performing the handshake with the configuration provided when
+    /// Open a TLS connection as a client, performing the handshake with the configuration provided when
     /// creating the connection instance.
     ///
     /// Returns an error if the handshake does not proceed. If an error occurs, the connection
@@ -128,6 +128,22 @@ where
         Ok(())
     }
 
+    /// Open a TLS connection as a server, performing the handshake with the configuration provided.
+    ///
+    /// Returns an error if the handshake does not proceed. If an error occurs, the connection
+    /// instance must be recreated.
+    #[cfg(feature = "server")]
+    pub async fn open_server<Provider>(
+        &mut self,
+        config: &TlsConfig<'_>,
+        provider: Provider,
+    ) -> Result<(), TlsError>
+    where
+        Provider: CryptoProvider<CipherSuite = CipherSuite>,
+    {
+        let mut _context = TlsContext::new(config, provider);
+        Err(TlsError::Unimplemented)
+    }
     /// Encrypt and send the provided slice over the connection. The connection
     /// must be opened before writing.
     ///
