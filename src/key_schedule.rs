@@ -223,6 +223,7 @@ where
     CipherSuite: TlsCipherSuite,
 {
     shared: SharedState<CipherSuite>,
+    // TODO: do we rename this to remote and local state?
     client_state: WriteKeySchedule<CipherSuite>,
     server_state: ReadKeySchedule<CipherSuite>,
 }

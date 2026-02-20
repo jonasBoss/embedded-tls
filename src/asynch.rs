@@ -135,15 +135,33 @@ where
     #[cfg(feature = "server")]
     pub async fn open_server<Provider>(
         &mut self,
-        config: &TlsConfig<'_>,
-        provider: Provider,
+        mut context: TlsContext<'_, Provider>,
     ) -> Result<(), TlsError>
     where
-        Provider: CryptoProvider<CipherSuite = CipherSuite>,
+        Provider: ServerCryptoProvider<CipherSuite = CipherSuite>,
     {
-        let mut _context = TlsContext::new(config, provider);
-        Err(TlsError::Unimplemented)
+        let mut handshake = Handshake::new();
+
+        let mut state = State::ClientHello;
+        while state != State::ApplicationData {
+            let next_state = state
+                .process_server(
+                    &mut self.delegate,
+                    &mut handshake,
+                    &mut self.record_reader,
+                    &mut self.record_write_buf,
+                    &mut self.key_schedule,
+                    &context.config,
+                    &mut context.crypto_provider,
+                )
+                .await?;
+            trace!("State {:?} -> {:?}", state, next_state);
+            state = next_state;
+        }
+        *self.opened.get_mut() = true;
+        Ok(())
     }
+
     /// Encrypt and send the provided slice over the connection. The connection
     /// must be opened before writing.
     ///

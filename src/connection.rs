@@ -294,6 +294,38 @@ impl<'a> State {
             State::ApplicationData => Ok(State::ApplicationData),
         }
     }
+
+    #[allow(clippy::too_many_arguments, unused_variables)]
+    pub async fn process_server<'v, Transport, Provider>(
+        self,
+        transport: &mut Transport,
+        handshake: &mut Handshake<Provider::CipherSuite>,
+        record_reader: &mut RecordReader<'_>,
+        tx_buf: &mut WriteBuffer<'_>,
+        key_schedule: &mut KeySchedule<Provider::CipherSuite>,
+        config: &TlsConfig<'a>,
+        crypto_provider: &mut Provider,
+    ) -> Result<State, TlsError>
+    where
+        Transport: AsyncRead + AsyncWrite + 'a,
+        Provider: CryptoProvider,
+    {
+        match self {
+            State::ClientHello => {
+                let record = record_reader
+                    .read(transport, key_schedule.read_state())
+                    .await?;
+                let result = process_client_hello(handshake, key_schedule, record);
+                handle_processing_error(result, transport, key_schedule, tx_buf).await
+            }
+            State::ServerHello => todo!(),
+            State::ServerVerify => todo!(),
+            State::ClientCert => todo!(),
+            State::ClientCertVerify => todo!(),
+            State::ClientFinished => todo!(),
+            State::ApplicationData => todo!(),
+        }
+    }
 }
 
 fn handle_processing_error_blocking<CipherSuite>(
@@ -435,6 +467,17 @@ where
         }
         _ => Err(TlsError::InvalidRecord),
     }
+}
+
+fn process_client_hello<CipherSuite>(
+    handshake: &mut Handshake<CipherSuite>,
+    key_schedule: &mut KeySchedule<CipherSuite>,
+    record: RemoteServerRecord<'_, CipherSuite>,
+) -> Result<State, TlsError>
+where
+    CipherSuite: TlsCipherSuite,
+{
+    todo!()
 }
 
 fn process_server_verify<Provider>(

@@ -46,14 +46,14 @@ async fn test_server_and_client() {
             &mut record_write_buf,
         );
 
-        tls.open_server(
+        tls.open_server(TlsContext::new(
             &config,
             UnsecureServerProvider::new::<Aes128GcmSha256>(
                 OsRng,
                 Certificate::X509(&cert_der),
                 &key_der,
             ),
-        )
+        ))
         .await
         .expect("Server error establishing TLS connection");
 
