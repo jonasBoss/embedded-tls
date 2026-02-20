@@ -1,19 +1,12 @@
-use crate::TlsError;
-use crate::application_data::ApplicationData;
-use crate::change_cipher_spec::ChangeCipherSpec;
-use crate::config::{TlsCipherSuite, TlsConfig};
-use crate::content_types::ContentType;
-use crate::handshake::client_hello::ClientHello;
-use crate::handshake::{ClientHandshake, ServerHandshake};
-use crate::key_schedule::WriteKeySchedule;
-use crate::{CryptoProvider, buffer::CryptoBuffer};
 use crate::{
+    CryptoProvider, TlsCipherSuite, TlsConfig, TlsError,
     alert::{Alert, AlertDescription, AlertLevel},
-    parse_buffer::ParseBuffer,
+    buffer::CryptoBuffer,
+    content_types::ContentType,
+    handshake::{ClientHandshake, client_hello::ClientHello},
+    key_schedule::WriteKeySchedule,
+    record::Encrypted,
 };
-use core::fmt::Debug;
-
-pub type Encrypted = bool;
 
 #[allow(clippy::large_enum_variant)]
 pub enum ClientRecord<'config, 'a, CipherSuite>
@@ -138,87 +131,4 @@ where
             _ => Ok(()),
         }
     }
-}
-
-#[derive(Debug)]
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
-#[allow(clippy::large_enum_variant)]
-pub enum ServerRecord<'a, CipherSuite: TlsCipherSuite> {
-    Handshake(ServerHandshake<'a, CipherSuite>),
-    ChangeCipherSpec(ChangeCipherSpec),
-    Alert(Alert),
-    ApplicationData(ApplicationData<'a>),
-}
-
-pub struct RecordHeader {
-    header: [u8; 5],
-}
-
-impl RecordHeader {
-    pub const LEN: usize = 5;
-
-    pub fn content_type(&self) -> ContentType {
-        // Content type already validated in read
-        unwrap!(ContentType::of(self.header[0]))
-    }
-
-    pub fn content_length(&self) -> usize {
-        // Content length already validated in read
-        u16::from_be_bytes([self.header[3], self.header[4]]) as usize
-    }
-
-    pub fn data(&self) -> &[u8; 5] {
-        &self.header
-    }
-
-    pub fn decode(header: [u8; 5]) -> Result<RecordHeader, TlsError> {
-        match ContentType::of(header[0]) {
-            None => Err(TlsError::InvalidRecord),
-            Some(_) => Ok(RecordHeader { header }),
-        }
-    }
-}
-
-impl<'a, CipherSuite: TlsCipherSuite> ServerRecord<'a, CipherSuite> {
-    pub fn content_type(&self) -> ContentType {
-        match self {
-            ServerRecord::Handshake(_) => ContentType::Handshake,
-            ServerRecord::ChangeCipherSpec(_) => ContentType::ChangeCipherSpec,
-            ServerRecord::Alert(_) => ContentType::Alert,
-            ServerRecord::ApplicationData(_) => ContentType::ApplicationData,
-        }
-    }
-
-    pub fn decode(
-        header: RecordHeader,
-        data: &'a mut [u8],
-        digest: &mut CipherSuite::Hash,
-    ) -> Result<ServerRecord<'a, CipherSuite>, TlsError> {
-        assert_eq!(header.content_length(), data.len());
-        match header.content_type() {
-            ContentType::Invalid => Err(TlsError::Unimplemented),
-            ContentType::ChangeCipherSpec => Ok(ServerRecord::ChangeCipherSpec(
-                ChangeCipherSpec::read(data)?,
-            )),
-            ContentType::Alert => {
-                let mut parse = ParseBuffer::new(data);
-                let alert = Alert::parse(&mut parse)?;
-                Ok(ServerRecord::Alert(alert))
-            }
-            ContentType::Handshake => {
-                let mut parse = ParseBuffer::new(data);
-                Ok(ServerRecord::Handshake(ServerHandshake::read(
-                    &mut parse, digest,
-                )?))
-            }
-            ContentType::ApplicationData => {
-                let buf = CryptoBuffer::wrap_with_pos(data, data.len());
-                Ok(ServerRecord::ApplicationData(ApplicationData::new(
-                    buf, header,
-                )))
-            }
-        }
-    }
-
-    //pub fn parse<D: Digest>(buf: &[u8]) -> Result<Self, TlsError> {}
 }
