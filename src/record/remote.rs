@@ -43,8 +43,9 @@ impl RecordHeader {
     }
 }
 
-impl<'a, CipherSuite: TlsCipherSuite> ServerRecord<'a, CipherSuite> {
-    pub fn content_type(&self) -> ContentType {
+impl<'a, CipherSuite: TlsCipherSuite> super::RemoteRecord<'a> for ServerRecord<'a, CipherSuite> {
+    type CipherSuite = CipherSuite;
+    fn content_type(&self) -> ContentType {
         match self {
             ServerRecord::Handshake(_) => ContentType::Handshake,
             ServerRecord::ChangeCipherSpec(_) => ContentType::ChangeCipherSpec,
@@ -53,7 +54,7 @@ impl<'a, CipherSuite: TlsCipherSuite> ServerRecord<'a, CipherSuite> {
         }
     }
 
-    pub fn decode(
+    fn decode(
         header: RecordHeader,
         data: &'a mut [u8],
         digest: &mut CipherSuite::Hash,
@@ -83,6 +84,4 @@ impl<'a, CipherSuite: TlsCipherSuite> ServerRecord<'a, CipherSuite> {
             }
         }
     }
-
-    //pub fn parse<D: Digest>(buf: &[u8]) -> Result<Self, TlsError> {}
 }

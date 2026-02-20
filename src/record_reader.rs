@@ -1,4 +1,4 @@
-use crate::key_schedule::ReadKeySchedule;
+use crate::{key_schedule::ReadKeySchedule, record::RemoteRecord};
 use embedded_io::{Error, Read as BlockingRead};
 use embedded_io_async::Read as AsyncRead;
 
@@ -44,11 +44,11 @@ impl<'a> RecordReader<'a> {
         }
     }
 
-    pub async fn read<'m, CipherSuite: TlsCipherSuite>(
+    pub async fn read<'m, Record: RemoteRecord<'m>>(
         &'m mut self,
         transport: &mut impl AsyncRead,
-        key_schedule: &mut ReadKeySchedule<CipherSuite>,
-    ) -> Result<RemoteServerRecord<'m, CipherSuite>, TlsError> {
+        key_schedule: &mut ReadKeySchedule<Record::CipherSuite>,
+    ) -> Result<Record, TlsError> {
         read(
             self.buf,
             &mut self.decoded,
@@ -105,13 +105,13 @@ impl RecordReaderBorrowMut<'_> {
     }
 }
 
-pub async fn read<'m, CipherSuite: TlsCipherSuite>(
+pub async fn read<'m, Record: RemoteRecord<'m>>(
     buf: &'m mut [u8],
     decoded: &mut usize,
     pending: &mut usize,
     transport: &mut impl AsyncRead,
-    key_schedule: &mut ReadKeySchedule<CipherSuite>,
-) -> Result<RemoteServerRecord<'m, CipherSuite>, TlsError> {
+    key_schedule: &mut ReadKeySchedule<Record::CipherSuite>,
+) -> Result<Record, TlsError> {
     let header: RemoteRecordHeader = next_record_header(transport).await?;
 
     advance(buf, decoded, pending, transport, header.content_length()).await?;
@@ -227,13 +227,13 @@ fn advance_blocking(
     Ok(())
 }
 
-fn consume<'m, CipherSuite: TlsCipherSuite>(
+fn consume<'m, Record: RemoteRecord<'m>>(
     buf: &'m mut [u8],
     decoded: &mut usize,
     pending: &mut usize,
     header: RemoteRecordHeader,
-    digest: &mut CipherSuite::Hash,
-) -> Result<RemoteServerRecord<'m, CipherSuite>, TlsError> {
+    digest: &mut <Record::CipherSuite as TlsCipherSuite>::Hash,
+) -> Result<Record, TlsError> {
     let content_len = header.content_length();
 
     let slice = &mut buf[*decoded..][..content_len];
@@ -241,7 +241,7 @@ fn consume<'m, CipherSuite: TlsCipherSuite>(
     *decoded += content_len;
     *pending -= content_len;
 
-    RemoteServerRecord::decode(header, slice, digest)
+    Record::decode(header, slice, digest)
 }
 
 fn ensure_contiguous(
