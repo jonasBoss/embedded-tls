@@ -150,6 +150,202 @@ macro_rules! extension_group {
     };
 }
 
+/// simple helper trait that allows us to convert `Option<T>` to `Result<T>` or  `Result<Option<T>>` with a call to `maybe_ok_or`
+/// the `Result<Option<T>>` will never error
+pub trait MaybeOk<R> {
+    fn maybe_ok_or<E>(self, err: E) -> Result<R, E>;
+}
+impl<R> MaybeOk<Option<R>> for Option<R> {
+    fn maybe_ok_or<E>(self, err: E) -> Result<Option<R>, E> {
+        Ok(self)
+    }
+}
+impl<R> MaybeOk<R> for Option<R> {
+    fn maybe_ok_or<E>(self, err: E) -> Result<R, E> {
+        self.ok_or(err)
+    }
+}
+
+pub trait ExtensionEncode {
+    fn extension_encode(self, buf: &mut CryptoBuffer, ext: ExtensionType) -> Result<(), TlsError>;
+}
+impl<T: Encode> ExtensionEncode for T {
+    fn extension_encode(self, buf: &mut CryptoBuffer, ext: ExtensionType) -> Result<(), TlsError> {
+        ext.encode(buf)?;
+        buf.with_u16_length(|buf| self.encode(buf))
+    }
+}
+impl<T: Encode> ExtensionEncode for Option<T> {
+    fn extension_encode(self, buf: &mut CryptoBuffer, ext: ExtensionType) -> Result<(), TlsError> {
+        let _ = self
+            .map(|t| {
+                ext.encode(buf)?;
+                buf.with_u16_length(|buf| t.encode(buf))
+            })
+            .transpose()?;
+        Ok(())
+    }
+}
+
+macro_rules! extension_group2 {
+
+    // entry without a `Location` generic
+    (pub struct $name:ident $( < $lt:lifetime > )? {
+        $( $body:tt )*
+    })
+    => {
+        extension_group2!(
+            [
+                @name $name,
+                @lifetime $($lt)?,
+                @location ,
+                @remote ,
+                @local ,
+                @where_bound ,
+                @body { $( $body )* },
+            ]
+            @extensions {},
+            @to_parse $( $body )*
+        )
+    };
+    // entry with a `Location` generic
+    (pub struct $name:ident < $lt:lifetime, Location > {
+        $( $body:tt )*
+    })
+    => {
+        extension_group2!(
+            [
+                @name $name,
+                @lifetime $lt,
+                @location Location,
+                @remote $crate::parse_encode::Remote,
+                @local $crate::parse_encode::Local,
+                @where_bound Location : $crate::parse_encode::StorageType,
+                @body { $( $body )* },
+            ],
+            @extensions {},
+            @to_parse $( $body )*
+        );
+    };
+
+    // process a optional extension
+    (
+        [ $($data:tt)* ], // this matches @name, @lifetime, ...
+        @extensions { $( $extensions:ident )* },
+        @to_parse $vis:vis $_:ident : Option<$ext:ident<$($inner:tt),*>> $(, $($rest:tt)*)?
+    ) => {
+        extension_group2!(
+            [ $( $data )* ],
+            @extensions { $($extensions)* $ext },
+            @to_parse $($($rest)*)?
+        );
+    };
+
+    // process a optional extension without generics
+    (
+        [ $($data:tt)* ], // this matches @name, @lifetime, ...
+        @extensions { $( $extensions:ident )* },
+        @to_parse $vis:vis $_:ident : Option<$ext:ident> $(, $($rest:tt)*)?
+    ) => {
+        extension_group2!(
+            [ $( $data )* ],
+            @extensions { $($extensions)* $ext },
+            @to_parse $($($rest)*)?
+        );
+    };
+
+    // process a mandatory extension
+    (
+        [ $($data:tt)* ], // this matches @name, @lifetime, ...
+        @extensions { $( $extensions:ident )* },
+        @to_parse $vis:vis $_:ident : $ext:ident<$($inner:tt),*> $(, $($rest:tt)*)?
+    ) => {
+        extension_group2!(
+            [ $( $data )* ],
+            @extensions { $($extensions)* $ext },
+            @to_parse $($($rest)*)?
+        );
+    };
+
+    // process a mandatory extension without generics
+    (
+        [ $($data:tt)* ], // this matches @name, @lifetime, ...
+        @extensions { $( $extensions:ident )* },
+        @to_parse $vis:vis $_:ident : $ext:ident $(, $($rest:tt)*)?
+    ) => {
+        extension_group2!(
+            [ $( $data )* ],
+            @extensions { $($extensions)* $ext },
+            @to_parse $($($rest)*)?
+        );
+    };
+
+    // final step, code generation
+    (
+        [
+            @name $name:ident,
+            @lifetime $($lt:lifetime)?,
+            @location $($loc:ident)?,
+            @remote $($remote:path)?,
+            @local $($local:path)?,
+            @where_bound $( $wt:ty : $trait:path ),*,
+            @body { $( $vis:vis $field:ident : $f_type:ty ),* $(,)? },
+        ],
+        @extensions { $($ext:ident)* },
+        @to_parse //empty
+    ) => {
+
+         pub struct $name< $($lt)? $(, $loc)? >
+         where $( $wt : $trait),*
+         {
+             $( $vis $field : $f_type ),*
+         }
+
+         impl < $($lt)? > $crate::parse_encode::Parse< $($lt)? > for $name< $($lt)? $(, $remote)? >
+         {
+             fn parse(buf: &mut $crate::parse_buffer::ParseBuffer< $($lt)? >) -> Result<Self, $crate::parse_buffer::ParseError> {
+                 $( let mut $field = None;)*
+
+                 let len = buf.read_u16()? as usize;
+                 let mut buf = buf.slice(len)?;
+
+                 while buf.remaining() > 0 {
+                     let ext_type = $crate::extensions::ExtensionType::parse(&mut buf)?;
+                     let ext_len = buf.read_u16()? as usize;
+                     match ext_type {
+                         $(
+                             $crate::extensions::ExtensionType::$ext => {
+                                 if $field.is_some() {
+                                     return Err($crate::parse_buffer::ParseError::InvalidData);
+                                 }
+                                 $field = Some($ext::parse(&mut buf.slice(ext_len)?)?);
+                             }
+                         )*
+                         _ => {return Err($crate::parse_buffer::ParseError::InvalidData);}
+                     };
+                 }
+                 Ok(Self {
+                     $( $field : $crate::extensions::extension_group_macro::MaybeOk::maybe_ok_or($field, $crate::parse_buffer::ParseError::InvalidData)?, )*
+                 })
+             }
+         }
+
+         impl< $($lt)? > $crate::parse_encode::Encode for $name< $($lt)? $(, $local)? > {
+             fn encode(self, buf: &mut $crate::buffer::CryptoBuffer) -> Result<(), $crate::TlsError> {
+                 buf.with_u16_length(|buf|{
+                     $(
+                         $crate::extensions::extension_group_macro::ExtensionEncode::extension_encode(self.$field, buf, $crate::extensions::ExtensionType::$ext)?;
+                     )*
+                     Ok(())
+                 })
+             }
+         }
+    };
+}
+
 // This re-export makes it possible to omit #[macro_export]
 // https://stackoverflow.com/a/67140319
 pub(crate) use extension_group;
+pub(crate) use extension_group2;
+
+use crate::{TlsError, buffer::CryptoBuffer, extensions::ExtensionType, parse_encode::Encode};

@@ -1,17 +1,20 @@
-use crate::extensions::{
-    extension_data::{
-        key_share::{KeyShareClientHello, KeyShareServerHello},
-        max_fragment_length::MaxFragmentLength,
-        pre_shared_key::{PreSharedKeyClientHello, PreSharedKeyServerHello},
-        psk_key_exchange_modes::PskKeyExchangeModes,
-        server_name::{ServerNameList, ServerNameResponse},
-        signature_algorithms::SignatureAlgorithms,
-        signature_algorithms_cert::SignatureAlgorithmsCert,
-        supported_groups::SupportedGroups,
-        supported_versions::{SupportedVersionsClientHello, SupportedVersionsServerHello},
-        unimplemented::Unimplemented,
+use crate::{
+    extensions::{
+        extension_data::{
+            key_share::{KeyShareClientHello, KeyShareServerHello},
+            max_fragment_length::MaxFragmentLength,
+            pre_shared_key::{PreSharedKeyClientHello, PreSharedKeyServerHello},
+            psk_key_exchange_modes::PskKeyExchangeModes,
+            server_name::{ServerNameList, ServerNameResponse},
+            signature_algorithms::SignatureAlgorithms,
+            signature_algorithms_cert::SignatureAlgorithmsCert,
+            supported_groups::SupportedGroups,
+            supported_versions::{SupportedVersionsClientHello, SupportedVersionsServerHello},
+            unimplemented::Unimplemented,
+        },
+        extension_group_macro::{extension_group, extension_group2},
     },
-    extension_group_macro::extension_group,
+    parse_encode::StorageType,
 };
 
 // Source: https://www.rfc-editor.org/rfc/rfc8446#section-4.2 table, rows marked with CH
@@ -37,10 +40,62 @@ extension_group! {
         EarlyData(Unimplemented<'a>),
         Cookie(Unimplemented<'a>),
         CertificateAuthorities(Unimplemented<'a>),
-        OidFilters(Unimplemented<'a>),
         PostHandshakeAuth(Unimplemented<'a>)
     }
 }
+
+// mod macro_output {
+
+//     use crate::{
+//         extensions::{
+//             ExtensionType,
+//             extension_data::{
+//                 server_name::ServerNameList, supported_versions::SupportedVersionsClientHello,
+//             },
+//         },
+//         parse_encode::{Parse, Remote},
+//     };
+
+//     impl<'a> Parse<'a> for super::ClientHelloExtensions<'a, Remote> {
+//         fn parse(
+//             buf: &mut crate::parse_buffer::ParseBuffer<'a>,
+//         ) -> Result<Self, crate::parse_buffer::ParseError> {
+//             let mut server_name = None;
+//             let mut supported_versions = None;
+
+//             let len = buf.read_u16()? as usize;
+//             let mut buf = buf.slice(len)?;
+
+//             while buf.remaining() > 0 {
+//                 let ext_type = ExtensionType::parse(&mut buf)?;
+//                 let ext_len = buf.read_u16()? as usize;
+//                 match ext_type {
+//                     ExtensionType::ServerName => {
+//                         if server_name.is_some() {
+//                             return Err(crate::parse_buffer::ParseError::InvalidData);
+//                         }
+//                         server_name = Some(ServerNameList::parse(&mut buf.slice(ext_len)?)?);
+//                     }
+//                     ExtensionType::SupportedVersions => {
+//                         if supported_versions.is_some() {
+//                             return Err(crate::parse_buffer::ParseError::InvalidData);
+//                         }
+//                         supported_versions = Some(SupportedVersionsClientHello::parse(
+//                             &mut buf.slice(ext_len)?,
+//                         )?);
+//                     }
+//                     _ => return Err(crate::parse_buffer::ParseError::InvalidData),
+//                 };
+//             }
+
+//             Ok(Self {
+//                 server_name: server_name,
+//                 supported_versions: supported_versions
+//                     .ok_or(crate::parse_buffer::ParseError::InvalidData)?,
+//             })
+//         }
+//     }
+// }
 
 // Source: https://www.rfc-editor.org/rfc/rfc8446#section-4.2 table, rows marked with SH
 extension_group! {
@@ -101,5 +156,51 @@ extension_group! {
         KeyShare(Unimplemented<'a>),
         Cookie(Unimplemented<'a>),
         SupportedVersions(Unimplemented<'a>)
+    }
+}
+
+use KeyShareClientHello as KeyShare;
+use ServerNameList as ServerName;
+use SupportedVersionsClientHello as SupportedVersions;
+use Unimplemented as StatusRequest;
+use Unimplemented as UseSrtp;
+use Unimplemented as Heartbeat;
+use Unimplemented as ApplicationLayerProtocolNegotiation;
+use Unimplemented as SignedCertificateTimestamp;
+use Unimplemented as ClientCertificateType;
+use Unimplemented as ServerCertificateType;
+
+extension_group2! {
+    pub struct ClientHelloExtensions<'a, Location> {
+        pub server_name: Option<ServerName<'a, Location>>,
+        // For TLS 1.3 this is always required,
+        // if we choose to implement older tls versions this must be optional
+        pub supported_versions: SupportedVersions<'a, Location>,
+        pub signature_algorithms: SignatureAlgorithms<'a, Location>,
+        pub supported_groups: SupportedGroups<'a, Location>,
+        // Technically, a ClientHello could omit key_share and wait for a HelloRetryRequest,
+        // but in practice, it is mandatory for a standard 1-RTT connection.
+        pub key_share: KeyShare<'a, Location>,
+        pub psk_key_exchange_modes: Option<PskKeyExchangeModes<'a, Location>>,
+        pub signature_algorithms_cert: Option<SignatureAlgorithmsCert<'a, Location>>,
+        pub max_fragment_length: Option<MaxFragmentLength>,
+        pub status_request: Option<StatusRequest<'a>>,
+        pub use_srtp: Option<UseSrtp<'a>>,
+        pub hartbeat: Option<Heartbeat<'a>>,
+        pub alp_negotiation: Option<ApplicationLayerProtocolNegotiation<'a>>,
+        pub signed_cert_timestamp: Option<SignedCertificateTimestamp<'a>>,
+        pub client_cert_type: Option<ClientCertificateType<'a>>,
+        pub server_cert_type: Option<ServerCertificateType<'a>>,
+        // padding: Option<Unimplemented<'a>>,
+        // early_data: Option<Unimplemented<'a>>,
+        // cookie: Option<Unimplemented<'a>>,
+        // certificate_authorities: Option<Unimplemented<'a>>,
+        // post_hanshake_auth: Option<Unimplemented<'a>>,
+        // // Section 4.2
+        // // When multiple extensions of different types are present, the
+        // // extensions MAY appear in any order, with the exception of
+        // // "pre_shared_key" which MUST be the last extension in
+        // // the ClientHello.
+        // psk: Option<PreSharedKeyClientHello<'a, Location>>,
     }
 }
