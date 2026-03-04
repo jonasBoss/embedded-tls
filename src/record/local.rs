@@ -20,19 +20,17 @@ where
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub enum ClientRecordHeader {
+pub enum RecordHeader {
     Handshake(Encrypted),
     Alert(Encrypted),
     ApplicationData,
 }
 
-impl ClientRecordHeader {
+impl RecordHeader {
     pub fn is_encrypted(self) -> bool {
         match self {
-            ClientRecordHeader::Handshake(encrypted) | ClientRecordHeader::Alert(encrypted) => {
-                encrypted
-            }
-            ClientRecordHeader::ApplicationData => true,
+            RecordHeader::Handshake(encrypted) | RecordHeader::Alert(encrypted) => encrypted,
+            RecordHeader::ApplicationData => true,
         }
     }
 
@@ -76,10 +74,10 @@ where
     //N: ArrayLength<u8>,
     CipherSuite: TlsCipherSuite,
 {
-    pub fn header(&self) -> ClientRecordHeader {
+    pub fn header(&self) -> RecordHeader {
         match self {
-            ClientRecord::Handshake(_, encrypted) => ClientRecordHeader::Handshake(*encrypted),
-            ClientRecord::Alert(_, encrypted) => ClientRecordHeader::Alert(*encrypted),
+            ClientRecord::Handshake(_, encrypted) => RecordHeader::Handshake(*encrypted),
+            ClientRecord::Alert(_, encrypted) => RecordHeader::Alert(*encrypted),
         }
     }
 

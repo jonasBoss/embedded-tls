@@ -4,25 +4,25 @@ use crate::{
     config::{TLS_RECORD_OVERHEAD, TlsCipherSuite},
     connection::encrypt,
     key_schedule::{ReadKeySchedule, WriteKeySchedule},
-    record::{ClientRecord, ClientRecordHeader},
+    record::{LocalClientRecord, LocalRecordHeader},
 };
 
 pub struct WriteBuffer<'a> {
     buffer: &'a mut [u8],
     pos: usize,
-    current_header: Option<ClientRecordHeader>,
+    current_header: Option<LocalRecordHeader>,
 }
 
 pub(crate) struct WriteBufferBorrow<'a> {
     buffer: &'a [u8],
     pos: &'a usize,
-    current_header: &'a Option<ClientRecordHeader>,
+    current_header: &'a Option<LocalRecordHeader>,
 }
 
 pub(crate) struct WriteBufferBorrowMut<'a> {
     buffer: &'a mut [u8],
     pos: &'a mut usize,
-    current_header: &'a mut Option<ClientRecordHeader>,
+    current_header: &'a mut Option<LocalRecordHeader>,
 }
 
 impl<'a> WriteBuffer<'a> {
@@ -66,11 +66,11 @@ impl<'a> WriteBuffer<'a> {
         self.reborrow().is_empty()
     }
 
-    pub fn contains(&self, header: ClientRecordHeader) -> bool {
+    pub fn contains(&self, header: LocalRecordHeader) -> bool {
         self.reborrow().contains(header)
     }
 
-    pub(crate) fn start_record(&mut self, header: ClientRecordHeader) -> Result<(), TlsError> {
+    pub(crate) fn start_record(&mut self, header: LocalRecordHeader) -> Result<(), TlsError> {
         self.reborrow_mut().start_record(header)
     }
 
@@ -91,7 +91,7 @@ impl<'a> WriteBuffer<'a> {
 
     pub fn write_record<CipherSuite>(
         &mut self,
-        record: &ClientRecord<CipherSuite>,
+        record: &LocalClientRecord<CipherSuite>,
         write_key_schedule: &mut WriteKeySchedule<CipherSuite>,
         read_key_schedule: Option<&mut ReadKeySchedule<CipherSuite>>,
     ) -> Result<&[u8], TlsError>
@@ -130,7 +130,7 @@ impl WriteBufferBorrow<'_> {
         self.max_block_size() - *self.pos
     }
 
-    pub fn contains(&self, header: ClientRecordHeader) -> bool {
+    pub fn contains(&self, header: LocalRecordHeader) -> bool {
         self.current_header.as_ref() == Some(&header)
     }
 }
@@ -152,7 +152,7 @@ impl WriteBufferBorrowMut<'_> {
         self.reborrow().is_empty()
     }
 
-    pub fn contains(&self, header: ClientRecordHeader) -> bool {
+    pub fn contains(&self, header: LocalRecordHeader) -> bool {
         self.reborrow().contains(header)
     }
 
@@ -165,7 +165,7 @@ impl WriteBufferBorrowMut<'_> {
         buffered
     }
 
-    pub(crate) fn start_record(&mut self, header: ClientRecordHeader) -> Result<(), TlsError> {
+    pub(crate) fn start_record(&mut self, header: LocalRecordHeader) -> Result<(), TlsError> {
         start_record(self.buffer, self.pos, self.current_header, header)
     }
 
@@ -188,8 +188,8 @@ impl WriteBufferBorrowMut<'_> {
 fn start_record(
     buffer: &mut [u8],
     pos: &mut usize,
-    current_header: &mut Option<ClientRecordHeader>,
-    header: ClientRecordHeader,
+    current_header: &mut Option<LocalRecordHeader>,
+    header: LocalRecordHeader,
 ) -> Result<(), TlsError> {
     debug_assert!(current_header.is_none());
 
@@ -222,7 +222,7 @@ fn with_buffer(
 fn close_record<'a, CipherSuite>(
     buffer: &'a mut [u8],
     pos: &mut usize,
-    current_header: &mut Option<ClientRecordHeader>,
+    current_header: &mut Option<LocalRecordHeader>,
     write_key_schedule: &mut WriteKeySchedule<CipherSuite>,
 ) -> Result<&'a [u8], TlsError>
 where
@@ -259,8 +259,8 @@ where
 fn write_record<'a, CipherSuite>(
     buffer: &'a mut [u8],
     pos: &mut usize,
-    current_header: &mut Option<ClientRecordHeader>,
-    record: &ClientRecord<CipherSuite>,
+    current_header: &mut Option<LocalRecordHeader>,
+    record: &LocalClientRecord<CipherSuite>,
     write_key_schedule: &mut WriteKeySchedule<CipherSuite>,
     read_key_schedule: Option<&mut ReadKeySchedule<CipherSuite>>,
 ) -> Result<&'a [u8], TlsError>

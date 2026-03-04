@@ -1,7 +1,7 @@
 use crate::config::{TlsCipherSuite, TlsConfig};
 use crate::handshake::{ClientHandshake, ServerHandshake};
 use crate::key_schedule::{KeySchedule, ReadKeySchedule, WriteKeySchedule};
-use crate::record::{ClientRecord, ServerRecord};
+use crate::record::{LocalClientRecord, RemoteServerRecord};
 use crate::record_reader::RecordReader;
 use crate::write_buffer::WriteBuffer;
 use crate::{CertificateVerify, CryptoProvider, TlsError, TlsVerifier};
@@ -27,16 +27,16 @@ use aes_gcm::aead::{AeadCore, AeadInPlace, KeyInit};
 
 pub(crate) fn decrypt_record<CipherSuite>(
     key_schedule: &mut ReadKeySchedule<CipherSuite>,
-    record: ServerRecord<'_, CipherSuite>,
+    record: RemoteServerRecord<'_, CipherSuite>,
     mut cb: impl FnMut(
         &mut ReadKeySchedule<CipherSuite>,
-        ServerRecord<'_, CipherSuite>,
+        RemoteServerRecord<'_, CipherSuite>,
     ) -> Result<(), TlsError>,
 ) -> Result<(), TlsError>
 where
     CipherSuite: TlsCipherSuite,
 {
-    if let ServerRecord::ApplicationData(ApplicationData {
+    if let RemoteServerRecord::ApplicationData(ApplicationData {
         header,
         data: mut app_data,
     }) = record
@@ -72,16 +72,16 @@ where
                 // Decode potentially coalesced handshake messages
                 while buf.remaining() > 0 {
                     let inner = ServerHandshake::read(&mut buf, key_schedule.transcript_hash())?;
-                    cb(key_schedule, ServerRecord::Handshake(inner))?;
+                    cb(key_schedule, RemoteServerRecord::Handshake(inner))?;
                 }
             }
             ContentType::ApplicationData => {
                 let inner = ApplicationData::new(app_data, header);
-                cb(key_schedule, ServerRecord::ApplicationData(inner))?;
+                cb(key_schedule, RemoteServerRecord::ApplicationData(inner))?;
             }
             ContentType::Alert => {
                 let alert = Alert::parse(&mut buf)?;
-                cb(key_schedule, ServerRecord::Alert(alert))?;
+                cb(key_schedule, RemoteServerRecord::Alert(alert))?;
             }
             _ => return Err(TlsError::Unimplemented),
         }
@@ -308,7 +308,7 @@ where
     if let Err(TlsError::AbortHandshake(level, description)) = result {
         let (write_key_schedule, read_key_schedule) = key_schedule.as_split();
         let tx = tx_buf.write_record(
-            &ClientRecord::Alert(Alert { level, description }, false),
+            &LocalClientRecord::Alert(Alert { level, description }, false),
             write_key_schedule,
             Some(read_key_schedule),
         )?;
@@ -350,7 +350,7 @@ where
     if let Err(TlsError::AbortHandshake(level, description)) = result {
         let (write_key_schedule, read_key_schedule) = key_schedule.as_split();
         let tx = tx_buf.write_record(
-            &ClientRecord::Alert(Alert { level, description }, false),
+            &LocalClientRecord::Alert(Alert { level, description }, false),
             write_key_schedule,
             Some(read_key_schedule),
         )?;
@@ -396,10 +396,12 @@ where
 {
     key_schedule.initialize_early_secret(config.psk.as_ref().map(|p| p.0))?;
     let (write_key_schedule, read_key_schedule) = key_schedule.as_split();
-    let client_hello = ClientRecord::client_hello(config, crypto_provider);
+    let client_hello = LocalClientRecord::client_hello(config, crypto_provider);
     let slice = tx_buf.write_record(&client_hello, write_key_schedule, Some(read_key_schedule))?;
 
-    if let ClientRecord::Handshake(ClientHandshake::ClientHello(client_hello), _) = client_hello {
+    if let LocalClientRecord::Handshake(ClientHandshake::ClientHello(client_hello), _) =
+        client_hello
+    {
         handshake.secret.replace(client_hello.secret);
         Ok((State::ServerHello, slice))
     } else {
@@ -410,13 +412,13 @@ where
 fn process_server_hello<CipherSuite>(
     handshake: &mut Handshake<CipherSuite>,
     key_schedule: &mut KeySchedule<CipherSuite>,
-    record: ServerRecord<'_, CipherSuite>,
+    record: RemoteServerRecord<'_, CipherSuite>,
 ) -> Result<State, TlsError>
 where
     CipherSuite: TlsCipherSuite,
 {
     match record {
-        ServerRecord::Handshake(server_handshake) => match server_handshake {
+        RemoteServerRecord::Handshake(server_handshake) => match server_handshake {
             ServerHandshake::ServerHello(server_hello) => {
                 trace!("********* ServerHello");
                 let secret = handshake.secret.take().ok_or(TlsError::InvalidHandshake)?;
@@ -428,7 +430,7 @@ where
             }
             _ => Err(TlsError::InvalidHandshake),
         },
-        ServerRecord::Alert(alert) => {
+        RemoteServerRecord::Alert(alert) => {
             Err(TlsError::HandshakeAborted(alert.level, alert.description))
         }
         _ => Err(TlsError::InvalidRecord),
@@ -439,7 +441,7 @@ fn process_server_verify<Provider>(
     handshake: &mut Handshake<Provider::CipherSuite>,
     key_schedule: &mut KeySchedule<Provider::CipherSuite>,
     crypto_provider: &mut Provider,
-    record: ServerRecord<'_, Provider::CipherSuite>,
+    record: RemoteServerRecord<'_, Provider::CipherSuite>,
 ) -> Result<State, TlsError>
 where
     Provider: CryptoProvider,
@@ -447,7 +449,7 @@ where
     let mut state = State::ServerVerify;
     decrypt_record(key_schedule.read_state(), record, |key_schedule, record| {
         match record {
-            ServerRecord::Handshake(server_handshake) => {
+            RemoteServerRecord::Handshake(server_handshake) => {
                 match server_handshake {
                     ServerHandshake::EncryptedExtensions(_) => {}
                     ServerHandshake::Certificate(certificate) => {
@@ -489,7 +491,7 @@ where
                     _ => return Err(TlsError::InvalidHandshake),
                 }
             }
-            ServerRecord::ChangeCipherSpec(_) => {}
+            RemoteServerRecord::ChangeCipherSpec(_) => {}
             _ => return Err(TlsError::InvalidRecord),
         }
 
@@ -530,7 +532,7 @@ where
 
     buffer
         .write_record(
-            &ClientRecord::Handshake(ClientHandshake::ClientCert(certificate), true),
+            &LocalClientRecord::Handshake(ClientHandshake::ClientCert(certificate), true),
             write_key_schedule,
             Some(read_key_schedule),
         )
@@ -572,7 +574,7 @@ where
 
             (
                 Ok(State::ClientFinished),
-                ClientRecord::Handshake(
+                LocalClientRecord::Handshake(
                     ClientHandshake::ClientCertVerify(certificate_verify),
                     true,
                 ),
@@ -582,7 +584,7 @@ where
             error!("Failed to obtain signing key: {:?}", e);
             (
                 Err(e),
-                ClientRecord::Alert(
+                LocalClientRecord::Alert(
                     Alert::new(AlertLevel::Warning, AlertDescription::CloseNotify),
                     true,
                 ),
@@ -611,7 +613,7 @@ where
     let (write_key_schedule, read_key_schedule) = key_schedule.as_split();
 
     buffer.write_record(
-        &ClientRecord::Handshake(ClientHandshake::Finished(client_finished), true),
+        &LocalClientRecord::Handshake(ClientHandshake::Finished(client_finished), true),
         write_key_schedule,
         Some(read_key_schedule),
     )

@@ -7,7 +7,7 @@ use crate::flush_policy::FlushPolicy;
 use crate::key_schedule::KeySchedule;
 use crate::key_schedule::{ReadKeySchedule, WriteKeySchedule};
 use crate::read_buffer::ReadBuffer;
-use crate::record::{ClientRecord, ClientRecordHeader};
+use crate::record::{LocalClientRecord, LocalRecordHeader};
 use crate::record_reader::{RecordReader, RecordReaderBorrowMut};
 use crate::write_buffer::{WriteBuffer, WriteBufferBorrowMut};
 use embedded_io::Error as _;
@@ -136,11 +136,11 @@ where
         if self.is_opened() {
             if !self
                 .record_write_buf
-                .contains(ClientRecordHeader::ApplicationData)
+                .contains(LocalRecordHeader::ApplicationData)
             {
                 self.flush()?;
                 self.record_write_buf
-                    .start_record(ClientRecordHeader::ApplicationData)?;
+                    .start_record(LocalRecordHeader::ApplicationData)?;
             }
 
             let buffered = self.record_write_buf.append(buf);
@@ -236,7 +236,7 @@ where
         let is_opened = self.is_opened();
         let (write_key_schedule, read_key_schedule) = self.key_schedule.as_split();
         let slice = self.record_write_buf.write_record(
-            &ClientRecord::close_notify(is_opened),
+            &LocalClientRecord::close_notify(is_opened),
             write_key_schedule,
             Some(read_key_schedule),
         )?;
@@ -486,11 +486,11 @@ where
         if self.opened.load(Ordering::Acquire) {
             if !self
                 .record_write_buf
-                .contains(ClientRecordHeader::ApplicationData)
+                .contains(LocalRecordHeader::ApplicationData)
             {
                 self.flush()?;
                 self.record_write_buf
-                    .start_record(ClientRecordHeader::ApplicationData)?;
+                    .start_record(LocalRecordHeader::ApplicationData)?;
             }
 
             let buffered = self.record_write_buf.append(buf);

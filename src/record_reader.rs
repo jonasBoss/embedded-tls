@@ -5,7 +5,7 @@ use embedded_io_async::Read as AsyncRead;
 use crate::{
     TlsError,
     config::TlsCipherSuite,
-    record::{RecordHeader, ServerRecord},
+    record::{RemoteRecordHeader, RemoteServerRecord},
 };
 
 pub struct RecordReader<'a> {
@@ -48,7 +48,7 @@ impl<'a> RecordReader<'a> {
         &'m mut self,
         transport: &mut impl AsyncRead,
         key_schedule: &mut ReadKeySchedule<CipherSuite>,
-    ) -> Result<ServerRecord<'m, CipherSuite>, TlsError> {
+    ) -> Result<RemoteServerRecord<'m, CipherSuite>, TlsError> {
         read(
             self.buf,
             &mut self.decoded,
@@ -63,7 +63,7 @@ impl<'a> RecordReader<'a> {
         &'m mut self,
         transport: &mut impl BlockingRead,
         key_schedule: &mut ReadKeySchedule<CipherSuite>,
-    ) -> Result<ServerRecord<'m, CipherSuite>, TlsError> {
+    ) -> Result<RemoteServerRecord<'m, CipherSuite>, TlsError> {
         read_blocking(
             self.buf,
             &mut self.decoded,
@@ -79,7 +79,7 @@ impl RecordReaderBorrowMut<'_> {
         &'m mut self,
         transport: &mut impl AsyncRead,
         key_schedule: &mut ReadKeySchedule<CipherSuite>,
-    ) -> Result<ServerRecord<'m, CipherSuite>, TlsError> {
+    ) -> Result<RemoteServerRecord<'m, CipherSuite>, TlsError> {
         read(
             self.buf,
             self.decoded,
@@ -94,7 +94,7 @@ impl RecordReaderBorrowMut<'_> {
         &'m mut self,
         transport: &mut impl BlockingRead,
         key_schedule: &mut ReadKeySchedule<CipherSuite>,
-    ) -> Result<ServerRecord<'m, CipherSuite>, TlsError> {
+    ) -> Result<RemoteServerRecord<'m, CipherSuite>, TlsError> {
         read_blocking(
             self.buf,
             self.decoded,
@@ -111,8 +111,8 @@ pub async fn read<'m, CipherSuite: TlsCipherSuite>(
     pending: &mut usize,
     transport: &mut impl AsyncRead,
     key_schedule: &mut ReadKeySchedule<CipherSuite>,
-) -> Result<ServerRecord<'m, CipherSuite>, TlsError> {
-    let header: RecordHeader = next_record_header(transport).await?;
+) -> Result<RemoteServerRecord<'m, CipherSuite>, TlsError> {
+    let header: RemoteRecordHeader = next_record_header(transport).await?;
 
     advance(buf, decoded, pending, transport, header.content_length()).await?;
     consume(
@@ -130,8 +130,8 @@ pub fn read_blocking<'m, CipherSuite: TlsCipherSuite>(
     pending: &mut usize,
     transport: &mut impl BlockingRead,
     key_schedule: &mut ReadKeySchedule<CipherSuite>,
-) -> Result<ServerRecord<'m, CipherSuite>, TlsError> {
-    let header: RecordHeader = next_record_header_blocking(transport)?;
+) -> Result<RemoteServerRecord<'m, CipherSuite>, TlsError> {
+    let header: RemoteRecordHeader = next_record_header_blocking(transport)?;
 
     advance_blocking(buf, decoded, pending, transport, header.content_length())?;
     consume(
@@ -143,10 +143,12 @@ pub fn read_blocking<'m, CipherSuite: TlsCipherSuite>(
     )
 }
 
-async fn next_record_header(transport: &mut impl AsyncRead) -> Result<RecordHeader, TlsError> {
-    let mut buf: [u8; RecordHeader::LEN] = [0; RecordHeader::LEN];
+async fn next_record_header(
+    transport: &mut impl AsyncRead,
+) -> Result<RemoteRecordHeader, TlsError> {
+    let mut buf: [u8; RemoteRecordHeader::LEN] = [0; RemoteRecordHeader::LEN];
     let mut total_read: usize = 0;
-    while total_read != RecordHeader::LEN {
+    while total_read != RemoteRecordHeader::LEN {
         let read: usize = transport
             .read(&mut buf[total_read..])
             .await
@@ -156,15 +158,15 @@ async fn next_record_header(transport: &mut impl AsyncRead) -> Result<RecordHead
         }
         total_read += read;
     }
-    RecordHeader::decode(buf)
+    RemoteRecordHeader::decode(buf)
 }
 
 fn next_record_header_blocking(
     transport: &mut impl BlockingRead,
-) -> Result<RecordHeader, TlsError> {
-    let mut buf: [u8; RecordHeader::LEN] = [0; RecordHeader::LEN];
+) -> Result<RemoteRecordHeader, TlsError> {
+    let mut buf: [u8; RemoteRecordHeader::LEN] = [0; RemoteRecordHeader::LEN];
     let mut total_read: usize = 0;
-    while total_read != RecordHeader::LEN {
+    while total_read != RemoteRecordHeader::LEN {
         let read: usize = transport
             .read(&mut buf[total_read..])
             .map_err(|e| TlsError::Io(e.kind()))?;
@@ -173,7 +175,7 @@ fn next_record_header_blocking(
         }
         total_read += read;
     }
-    RecordHeader::decode(buf)
+    RemoteRecordHeader::decode(buf)
 }
 
 async fn advance(
@@ -229,9 +231,9 @@ fn consume<'m, CipherSuite: TlsCipherSuite>(
     buf: &'m mut [u8],
     decoded: &mut usize,
     pending: &mut usize,
-    header: RecordHeader,
+    header: RemoteRecordHeader,
     digest: &mut CipherSuite::Hash,
-) -> Result<ServerRecord<'m, CipherSuite>, TlsError> {
+) -> Result<RemoteServerRecord<'m, CipherSuite>, TlsError> {
     let content_len = header.content_length();
 
     let slice = &mut buf[*decoded..][..content_len];
@@ -239,7 +241,7 @@ fn consume<'m, CipherSuite: TlsCipherSuite>(
     *decoded += content_len;
     *pending -= content_len;
 
-    ServerRecord::decode(header, slice, digest)
+    RemoteServerRecord::decode(header, slice, digest)
 }
 
 fn ensure_contiguous(
@@ -339,7 +341,7 @@ mod tests {
         let mut key_schedule = KeySchedule::<Aes128GcmSha256>::new();
 
         {
-            if let ServerRecord::ApplicationData(data) = reader
+            if let RemoteServerRecord::ApplicationData(data) = reader
                 .read_blocking(&mut transport, key_schedule.read_state())
                 .unwrap()
             {
@@ -353,7 +355,7 @@ mod tests {
         }
 
         {
-            if let ServerRecord::ApplicationData(data) = reader
+            if let RemoteServerRecord::ApplicationData(data) = reader
                 .read_blocking(&mut transport, key_schedule.read_state())
                 .unwrap()
             {
@@ -398,7 +400,7 @@ mod tests {
         let mut key_schedule = KeySchedule::<Aes128GcmSha256>::new();
 
         {
-            if let ServerRecord::ApplicationData(data) = reader
+            if let RemoteServerRecord::ApplicationData(data) = reader
                 .read_blocking(&mut transport, key_schedule.read_state())
                 .unwrap()
             {
@@ -412,7 +414,7 @@ mod tests {
         }
 
         {
-            if let ServerRecord::ApplicationData(data) = reader
+            if let RemoteServerRecord::ApplicationData(data) = reader
                 .read_blocking(&mut transport, key_schedule.read_state())
                 .unwrap()
             {
@@ -449,7 +451,7 @@ mod tests {
         let mut key_schedule = KeySchedule::<Aes128GcmSha256>::new();
 
         {
-            if let ServerRecord::ApplicationData(data) = reader
+            if let RemoteServerRecord::ApplicationData(data) = reader
                 .read_blocking(&mut transport, key_schedule.read_state())
                 .unwrap()
             {
@@ -463,7 +465,7 @@ mod tests {
         }
 
         {
-            if let ServerRecord::ApplicationData(data) = reader
+            if let RemoteServerRecord::ApplicationData(data) = reader
                 .read_blocking(&mut transport, key_schedule.read_state())
                 .unwrap()
             {

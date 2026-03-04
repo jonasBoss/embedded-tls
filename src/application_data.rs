@@ -1,9 +1,9 @@
 use crate::buffer::CryptoBuffer;
-use crate::record::RecordHeader;
+use crate::record::RemoteRecordHeader;
 use core::fmt::{Debug, Formatter};
 
 pub struct ApplicationData<'a> {
-    pub(crate) header: RecordHeader,
+    pub(crate) header: RemoteRecordHeader,
     pub(crate) data: CryptoBuffer<'a>,
 }
 
@@ -21,7 +21,7 @@ impl<'a> defmt::Format for ApplicationData<'a> {
 }
 
 impl<'a> ApplicationData<'a> {
-    pub fn new(rx_buf: CryptoBuffer<'a>, header: RecordHeader) -> ApplicationData<'a> {
+    pub fn new(rx_buf: CryptoBuffer<'a>, header: RemoteRecordHeader) -> ApplicationData<'a> {
         Self {
             header,
             data: rx_buf,
