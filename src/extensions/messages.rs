@@ -160,6 +160,7 @@ extension_group! {
 }
 
 use KeyShareClientHello as KeyShare;
+use PreSharedKeyClientHello as PreSharedKey;
 use ServerNameList as ServerName;
 use SupportedVersionsClientHello as SupportedVersions;
 use Unimplemented as StatusRequest;
@@ -169,6 +170,11 @@ use Unimplemented as ApplicationLayerProtocolNegotiation;
 use Unimplemented as SignedCertificateTimestamp;
 use Unimplemented as ClientCertificateType;
 use Unimplemented as ServerCertificateType;
+use Unimplemented as Padding;
+use Unimplemented as EarlyData;
+use Unimplemented as Cookie;
+use Unimplemented as CertificateAuthorities;
+use Unimplemented as PostHandshakeAuth;
 
 extension_group2! {
     pub struct ClientHelloExtensions<'a, Location> {
@@ -186,21 +192,21 @@ extension_group2! {
         pub max_fragment_length: Option<MaxFragmentLength>,
         pub status_request: Option<StatusRequest<'a>>,
         pub use_srtp: Option<UseSrtp<'a>>,
-        pub hartbeat: Option<Heartbeat<'a>>,
+        pub heartbeat: Option<Heartbeat<'a>>,
         pub alp_negotiation: Option<ApplicationLayerProtocolNegotiation<'a>>,
         pub signed_cert_timestamp: Option<SignedCertificateTimestamp<'a>>,
         pub client_cert_type: Option<ClientCertificateType<'a>>,
         pub server_cert_type: Option<ServerCertificateType<'a>>,
-        // padding: Option<Unimplemented<'a>>,
-        // early_data: Option<Unimplemented<'a>>,
-        // cookie: Option<Unimplemented<'a>>,
-        // certificate_authorities: Option<Unimplemented<'a>>,
-        // post_hanshake_auth: Option<Unimplemented<'a>>,
-        // // Section 4.2
-        // // When multiple extensions of different types are present, the
-        // // extensions MAY appear in any order, with the exception of
-        // // "pre_shared_key" which MUST be the last extension in
-        // // the ClientHello.
-        // psk: Option<PreSharedKeyClientHello<'a, Location>>,
+        pub padding: Option<Padding<'a>>,
+        pub early_data: Option<EarlyData<'a>>,
+        pub cookie: Option<Cookie<'a>>,
+        pub certificate_authorities: Option<CertificateAuthorities<'a>>,
+        pub post_handshake_auth: Option<PostHandshakeAuth<'a>>,
+        // Section 4.2
+        // When multiple extensions of different types are present, the
+        // extensions MAY appear in any order, with the exception of
+        // "pre_shared_key" which MUST be the last extension in
+        // the ClientHello.
+        pub psk: Option<PreSharedKey<'a, Location>>,
     }
 }
