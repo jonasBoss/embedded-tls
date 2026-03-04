@@ -5,6 +5,7 @@ use crate::crypto_engine::CryptoEngine;
 use crate::extensions::extension_data::key_share::KeyShareEntry;
 use crate::extensions::messages::ServerHelloExtension;
 use crate::parse_buffer::ParseBuffer;
+use crate::parse_encode::Parse;
 use crate::{TlsError, unused};
 use p256::PublicKey;
 use p256::ecdh::{EphemeralSecret, SharedSecret};

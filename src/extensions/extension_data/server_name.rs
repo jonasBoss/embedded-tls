@@ -2,7 +2,7 @@ use crate::{
     TlsError,
     buffer::CryptoBuffer,
     parse_buffer::{ParseBuffer, ParseError},
-    parse_encode::{Encode, Parse, parse_encode_list},
+    parse_encode::{Encode, Parse, StorageType, parse_encode_list},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq)]

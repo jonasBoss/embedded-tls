@@ -1,4 +1,7 @@
-use crate::parse_buffer::{ParseBuffer, ParseError};
+use crate::{
+    parse_buffer::{ParseBuffer, ParseError},
+    parse_encode::{Encode, Parse, parse_encode_list},
+};
 
 #[derive(Copy, Clone, Debug)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -11,8 +14,8 @@ pub enum CipherSuite {
     TlsPskAes128GcmSha256 = 0x00A8,
 }
 
-impl CipherSuite {
-    pub fn parse(buf: &mut ParseBuffer) -> Result<Self, ParseError> {
+impl<'a> Parse<'a> for CipherSuite {
+    fn parse(buf: &mut ParseBuffer) -> Result<Self, ParseError> {
         match buf.read_u16()? {
             v if v == Self::TlsAes128GcmSha256 as u16 => Ok(Self::TlsAes128GcmSha256),
             v if v == Self::TlsAes256GcmSha384 as u16 => Ok(Self::TlsAes256GcmSha384),
@@ -24,3 +27,11 @@ impl CipherSuite {
         }
     }
 }
+
+impl Encode for CipherSuite {
+    fn encode(self, buf: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
+        buf.push_u16(self as u16)
+    }
+}
+
+parse_encode_list!(CipherSuites<'a, Location>(CipherSuite), u16);
