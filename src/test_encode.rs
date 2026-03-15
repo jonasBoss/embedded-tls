@@ -288,3 +288,11 @@ where
         Ok(())
     }
 }
+
+#[test]
+fn test2() {
+    let s = TestStruct2::new(0..13, [1, 2, 3].into_iter()).with_c(1..3);
+    let mut buf = [0u8; 256];
+    let mut crypto_buf = crate::buffer::CryptoBuffer::wrap(&mut buf);
+    s.encode(&mut crypto_buf).unwrap();
+}
