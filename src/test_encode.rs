@@ -139,6 +139,20 @@ where
     b: ListB<'a, Location::Next>, // Uses Location::Next
 }
 
+// Constructor for Local usage to enable type inference
+impl<'a, I1, I2> TestStruct<'a, Local<I1, Local<I2, TypeListEnd>>>
+where
+    I1: Iterator<Item = u32>,
+    I2: Iterator<Item = u16>,
+{
+    pub fn new(i1: I1, i2: I2) -> Self {
+        Self {
+            a: ListA::new(i1),
+            b: ListB::new(i2),
+        }
+    }
+}
+
 // We implement Encode for TestStruct only when it uses Local storage (iterators)
 // The where clauses ensure that we have the correct structure of iterators
 impl<'a, Iter, NextIter> Encode for TestStruct<'a, Local<Iter, NextIter>>
@@ -161,46 +175,68 @@ fn test() {
     let iter_a = 0..32;
     let iter_b = [5, 3, 13].into_iter();
 
-    // We construct the struct. Rust infers the generic types.
-    // 'a' needs ListA<Local<Range<i32>, ...>>
-    // 'b' needs ListB<Local<IntoIter<i32>, ...>>
-    // The chain is terminated by TypeListEnd (inferred or explicit if needed)
+    // We construct the struct using the helper `new` method.
+    // Rust infers the generic types automatically.
+    let s = TestStruct::new(iter_a, iter_b);
 
-    /*
-    let s = TestStruct {
-        a: ListA::new(iter_a),
-        b: ListB::new(iter_b),
-    };
-    */
-
-    // To prove it works, we can try to access the types or encode
-    // For the proof of concept, just compiling this function is success.
-
-    // Note: To make the type inference work for the terminator, we might need to
-    // specify it or use it in a context where it's constrained.
-    // In this specific isolated example, 's' has type:
-    // TestStruct<'_, Local<Range<i32>, Local<std::array::IntoIter<i32, 3>, TypeListEnd>>>
-    // provided we hint the end or the compiler defaults to something valid.
-    // However, since 'ListB::new' creates a Local<Iter, Next>, and that 'Next' is never constrained
-    // by ListB itself, we might need to help the compiler close the chain if we want a concrete type.
-
-    fn encode_check<L>(_: L)
-    where
-        L: StorageType,
-        for<'a> TestStruct<'a, L>: Encode,
-    {
-    }
-
-    // Explicitly defining the type to verify the chain structure
-    type MyLocation =
-        Local<core::ops::Range<u32>, Local<core::array::IntoIter<u16, 3>, TypeListEnd>>;
-
-    let s_explicit: TestStruct<MyLocation> = TestStruct {
-        a: ListA::new(0..32),
-        b: ListB::new([5, 3, 13].into_iter()),
-    };
-
-    let mut buf = [0u8; 100];
+    let mut buf = [0u8; 256];
     let mut crypto_buf = crate::buffer::CryptoBuffer::wrap(&mut buf);
-    // s_explicit.encode(&mut crypto_buf).unwrap(); // Encode not fully implemented for all types in this snippet
+    s.encode(&mut crypto_buf).unwrap();
+
+    // TestStruct2 Logic
+    let iter_a1 = 0..10;
+    let iter_b1 = [1, 2, 3].into_iter();
+    let iter_a2 = 10..20;
+    let iter_b2 = [4, 5, 6].into_iter();
+
+    // Use the constructor for inference
+    let s2 = TestStruct2::new(iter_a1, iter_b1, iter_a2, iter_b2);
+
+    s2.encode(&mut crypto_buf).unwrap();
+}
+
+struct TestStruct2<'a, Location>
+where
+    Location: StorageType,
+{
+    a: ListA<'a, Location>,
+    b: ListB<'a, Location::Next>,
+    c: ListA<'a, <Location::Next as TypeList>::Next>,
+    d: ListB<'a, <<Location::Next as TypeList>::Next as TypeList>::Next>,
+}
+
+// Constructor for Local usage to enable type inference
+impl<'a, I1, I2, I3, I4> TestStruct2<'a, Local<I1, Local<I2, Local<I3, Local<I4, TypeListEnd>>>>>
+where
+    I1: Iterator<Item = u32>,
+    I2: Iterator<Item = u16>,
+    I3: Iterator<Item = u32>,
+    I4: Iterator<Item = u16>,
+{
+    pub fn new(i1: I1, i2: I2, i3: I3, i4: I4) -> Self {
+        Self {
+            a: ListA::new(i1),
+            b: ListB::new(i2),
+            c: ListA::new(i3),
+            d: ListB::new(i4),
+        }
+    }
+}
+
+impl<'a, Iter, NextIter> Encode for TestStruct2<'a, Local<Iter, NextIter>>
+where
+    Local<Iter, NextIter>: StorageType,
+    // We implicitly require the chain structure by requiring Encode on the fields
+    ListA<'a, Local<Iter, NextIter>>: Encode,
+    ListB<'a, <Local<Iter, NextIter> as TypeList>::Next>: Encode,
+    ListA<'a, <<Local<Iter, NextIter> as TypeList>::Next as TypeList>::Next>: Encode,
+    ListB<'a, <<<Local<Iter, NextIter> as TypeList>::Next as TypeList>::Next as TypeList>::Next>:
+        Encode,
+{
+    fn encode(self, buf: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
+        self.a.encode(buf)?;
+        self.b.encode(buf)?;
+        self.c.encode(buf)?;
+        self.d.encode(buf)
+    }
 }
