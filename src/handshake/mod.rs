@@ -22,6 +22,7 @@ pub mod certificate_verify;
 pub mod client_hello;
 pub mod encrypted_extensions;
 pub mod finished;
+pub mod legacy;
 pub mod new_session_ticket;
 pub mod server_hello;
 
