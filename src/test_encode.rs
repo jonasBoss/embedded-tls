@@ -189,8 +189,10 @@ fn test() {
     let iter_a2 = 10..20;
     let iter_b2 = [4, 5, 6].into_iter();
 
-    // Use the constructor for inference
-    let s2 = TestStruct2::new(iter_a1, iter_b1, iter_a2, iter_b2);
+    // Use the constructor for inference, and builder methods for optional fields
+    let s2 = TestStruct2::new(iter_a1, iter_b1)
+        .with_c(iter_a2)
+        .with_d(iter_b2);
 
     s2.encode(&mut crypto_buf).unwrap();
 }
@@ -201,11 +203,31 @@ where
 {
     a: ListA<'a, Location>,
     b: ListB<'a, Location::Next>,
-    c: ListA<'a, <Location::Next as TypeList>::Next>,
-    d: ListB<'a, <<Location::Next as TypeList>::Next as TypeList>::Next>,
+    c: Option<ListA<'a, <Location::Next as TypeList>::Next>>,
+    d: Option<ListB<'a, <<Location::Next as TypeList>::Next as TypeList>::Next>>,
 }
 
-// Constructor for Local usage to enable type inference
+// Constructor for Local usage to enable type inference with default empty fields
+impl<'a, I1, I2>
+    TestStruct2<
+        'a,
+        Local<I1, Local<I2, Local<iter::Empty<u32>, Local<iter::Empty<u16>, TypeListEnd>>>>,
+    >
+where
+    I1: Iterator<Item = u32>,
+    I2: Iterator<Item = u16>,
+{
+    pub fn new(i1: I1, i2: I2) -> Self {
+        Self {
+            a: ListA::new(i1),
+            b: ListB::new(i2),
+            c: None,
+            d: None,
+        }
+    }
+}
+
+// Builder methods for replacing fields
 impl<'a, I1, I2, I3, I4> TestStruct2<'a, Local<I1, Local<I2, Local<I3, Local<I4, TypeListEnd>>>>>
 where
     I1: Iterator<Item = u32>,
@@ -213,12 +235,33 @@ where
     I3: Iterator<Item = u32>,
     I4: Iterator<Item = u16>,
 {
-    pub fn new(i1: I1, i2: I2, i3: I3, i4: I4) -> Self {
-        Self {
-            a: ListA::new(i1),
-            b: ListB::new(i2),
-            c: ListA::new(i3),
-            d: ListB::new(i4),
+    pub fn with_c<NewI3>(
+        self,
+        i3: NewI3,
+    ) -> TestStruct2<'a, Local<I1, Local<I2, Local<NewI3, Local<I4, TypeListEnd>>>>>
+    where
+        NewI3: Iterator<Item = u32>,
+    {
+        TestStruct2 {
+            a: ListA::new(self.a.0.0),
+            b: ListB::new(self.b.0.0),
+            c: Some(ListA::new(i3)),
+            d: self.d.map(|l| ListB::new(l.0.0)),
+        }
+    }
+
+    pub fn with_d<NewI4>(
+        self,
+        i4: NewI4,
+    ) -> TestStruct2<'a, Local<I1, Local<I2, Local<I3, Local<NewI4, TypeListEnd>>>>>
+    where
+        NewI4: Iterator<Item = u16>,
+    {
+        TestStruct2 {
+            a: ListA::new(self.a.0.0),
+            b: ListB::new(self.b.0.0),
+            c: self.c.map(|l| ListA::new(l.0.0)),
+            d: Some(ListB::new(i4)),
         }
     }
 }
@@ -236,7 +279,12 @@ where
     fn encode(self, buf: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
         self.a.encode(buf)?;
         self.b.encode(buf)?;
-        self.c.encode(buf)?;
-        self.d.encode(buf)
+        if let Some(c) = self.c {
+            c.encode(buf)?;
+        }
+        if let Some(d) = self.d {
+            d.encode(buf)?;
+        }
+        Ok(())
     }
 }
