@@ -5,11 +5,11 @@ use crate::parse_encode::{Encode, Parse};
 
 //------------Traits and zerocopy list type------------------
 // these should stay as is, i do not expect these to change in any way
-trait StorageType {
+trait StorageType: TypeList {
     type ListT<'a, Item>;
 }
-struct Local<Iter>(PhantomData<Iter>);
-impl<Iter> StorageType for Local<Iter> {
+struct Local<Iter, NextIter>(PhantomData<(Iter, NextIter)>);
+impl<Iter, NextIter> StorageType for Local<Iter, NextIter> {
     type ListT<'a, Item> = ZeroCopyList<Iter, Item>;
 }
 struct Remote;
@@ -55,19 +55,19 @@ impl<'a> Parse<'a> for ListA<'a, Remote> {
         Ok(Self(Parse::parse(&mut buf)?))
     }
 }
-impl<'a, I> Encode for ListA<'a, Local<I>>
+impl<'a, Iter, NextIter> Encode for ListA<'a, Local<Iter, NextIter>>
 where
-    <Local<I> as StorageType>::ListT<'a, u32>: Encode,
+    <Local<Iter, NextIter> as StorageType>::ListT<'a, u32>: Encode,
 {
     fn encode(self, buf: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
         buf.with_u16_length(|buf| self.0.encode(buf))
     }
 }
-impl<'a, I> ListA<'a, Local<I>>
+impl<'a, Iter, NextIter> ListA<'a, Local<Iter, NextIter>>
 where
-    <Local<I> as StorageType>::ListT<'a, u32>: Encode,
+    <Local<Iter, NextIter> as StorageType>::ListT<'a, u32>: Encode,
 {
-    fn new(iter: I) -> Self {
+    fn new(iter: Iter) -> Self {
         Self(ZeroCopyList::new(iter))
     }
 }
@@ -82,19 +82,19 @@ impl<'a> Parse<'a> for ListB<'a, Remote> {
         Ok(Self(Parse::parse(&mut buf)?))
     }
 }
-impl<'a, I> Encode for ListB<'a, Local<I>>
+impl<'a, Iter, NextIter> Encode for ListB<'a, Local<Iter, NextIter>>
 where
-    <Local<I> as StorageType>::ListT<'a, u16>: Encode,
+    <Local<Iter, NextIter> as StorageType>::ListT<'a, u16>: Encode,
 {
     fn encode(self, buf: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
         buf.with_u16_length(|buf| self.0.encode(buf))
     }
 }
-impl<'a, I> ListB<'a, Local<I>>
+impl<'a, Iter, NextIter> ListB<'a, Local<Iter, NextIter>>
 where
-    <Local<I> as StorageType>::ListT<'a, u16>: Encode,
+    <Local<Iter, NextIter> as StorageType>::ListT<'a, u16>: Encode,
 {
-    fn new(iter: I) -> Self {
+    fn new(iter: Iter) -> Self {
         Self(ZeroCopyList::new(iter))
     }
 }
@@ -103,43 +103,40 @@ where
 // this probably needs some work
 
 trait TypeList {
-    type T;
-    type Next: TypeList;
-    type Trunc: TypeList;
+    /// the next List Element
+    type Next<T>: TypeList;
 }
 
-struct TypeListT<T, Next>(PhantomData<(T, Next)>);
+impl<Iter, NextIter> TypeList for Local<Iter, NextIter> {
+    type Next<T> = Local<T, NextIter>;
+}
+
+impl TypeList for Remote {
+    type Next<T> = Remote;
+}
+
 struct TypeListEnd;
-
-impl<T, Next> TypeList for TypeListT<T, Next>
-where
-    Next: TypeList,
-{
-    type T = T;
-    type Next = Next;
-    type Trunc = TypeListT<T, TypeListEnd>;
-}
 impl TypeList for TypeListEnd {
-    type T = ();
-    type Next = TypeListEnd;
-    type Trunc = TypeListEnd;
+    type Next<T> = TypeListEnd;
 }
 
 // -----------Example usage of the Lists------------------
 // this must be adapted to combine the storage location with the TypeList.
 
-struct TestStruct<'a, Location: StorageType> {
+struct TestStruct<'a, Location>
+where
+    Location: StorageType,
+{
     a: ListA<'a, Location>, // for local storage this could be something like ListA(ZeroCopyList(Iter<u32>))
-    b: ListB<'a, Location>, // for local storage this could be something like ListB(ZeroCopyList(FromFn<impl FnMut()->u16>))
+    b: ListB<'a, Location::Next>, // for local storage this could be something like ListB(ZeroCopyList(FromFn<impl FnMut()->u16>))
 }
 
-impl<'a, IterTs> Encode for TestStruct<'a, Local<IterTs>> {
+impl<'a, IterTs: TypeList> Encode for TestStruct<'a, Local<IterTs>> {
     fn encode(self, buf: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
         self.a.encode(buf)?;
         self.b.encode(buf)
     }
 }
-
 
 // --------------- Test code -------------------------
 // this should work!!
