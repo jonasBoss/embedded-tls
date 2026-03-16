@@ -8,13 +8,33 @@ use crate::parse_encode::{Encode, Parse};
 trait StorageType: TypeList {
     type ListT<'a, Item>;
 }
-struct Local<Iter, NextIter>(PhantomData<(Iter, NextIter)>);
-impl<Iter, NextIter: StorageType> StorageType for Local<Iter, NextIter> {
-    type ListT<'a, Item> = ZeroCopyList<Iter, Item>;
+
+trait TypeList {
+    /// The iterator at the head of this list
+    type Iter;
+    /// the next List Element
+    type Next: StorageType;
 }
+
+// Local storage wraps a TypeList that knows its own iterator and next element
+struct Local<TL: TypeList>(PhantomData<TL>);
+
+impl<TL: TypeList> StorageType for Local<TL> {
+    type ListT<'a, Item> = ZeroCopyList<TL::Iter, Item>;
+}
+
+impl<TL: TypeList> TypeList for Local<TL> {
+    type Iter = TL::Iter;
+    type Next = TL::Next;
+}
+
 struct Remote;
 impl StorageType for Remote {
     type ListT<'a, Item> = ZeroCopyList<&'a [u8], Item>;
+}
+impl TypeList for Remote {
+    type Iter = ();
+    type Next = Remote;
 }
 
 struct ZeroCopyList<T, Item>(T, PhantomData<Item>);
@@ -51,21 +71,19 @@ impl<'a> Parse<'a> for ListA<'a, Remote> {
         Ok(Self(Parse::parse(&mut buf)?))
     }
 }
-impl<'a, Iter, NextIter> Encode for ListA<'a, Local<Iter, NextIter>>
+impl<'a, TL: TypeList> Encode for ListA<'a, Local<TL>>
 where
-    NextIter: StorageType,
-    Iter: Iterator<Item = u32>,
+    TL::Iter: Iterator<Item = u32>,
 {
     fn encode(self, buf: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
         buf.with_u16_length(|buf| self.0.encode(buf))
     }
 }
-impl<'a, Iter, NextIter> ListA<'a, Local<Iter, NextIter>>
+impl<'a, TL: TypeList> ListA<'a, Local<TL>>
 where
-    NextIter: StorageType,
-    Iter: Iterator<Item = u32>,
+    TL::Iter: Iterator<Item = u32>,
 {
-    fn new(iter: Iter) -> Self {
+    fn new(iter: TL::Iter) -> Self {
         Self(ZeroCopyList::new(iter))
     }
 }
@@ -78,54 +96,46 @@ impl<'a> Parse<'a> for ListB<'a, Remote> {
         Ok(Self(Parse::parse(&mut buf)?))
     }
 }
-impl<'a, Iter, NextIter> Encode for ListB<'a, Local<Iter, NextIter>>
+impl<'a, TL: TypeList> Encode for ListB<'a, Local<TL>>
 where
-    NextIter: StorageType,
-    Iter: Iterator<Item = u16>,
+    TL::Iter: Iterator<Item = u16>,
 {
     fn encode(self, buf: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
         buf.with_u16_length(|buf| self.0.encode(buf))
     }
 }
-impl<'a, Iter, NextIter> ListB<'a, Local<Iter, NextIter>>
+impl<'a, TL: TypeList> ListB<'a, Local<TL>>
 where
-    NextIter: StorageType,
-    Iter: Iterator<Item = u16>,
+    TL::Iter: Iterator<Item = u16>,
 {
-    fn new(iter: Iter) -> Self {
+    fn new(iter: TL::Iter) -> Self {
         Self(ZeroCopyList::new(iter))
     }
-}
-
-//------------Generic Type List------------------
-// The type list trait allows traversing the fields of a struct
-// to get the storage type for each field.
-
-trait TypeList {
-    /// the next List Element
-    type Next: StorageType;
-}
-
-// Local storage is a linked list of iterators
-impl<Iter, NextIter> TypeList for Local<Iter, NextIter>
-where
-    NextIter: StorageType,
-{
-    type Next = NextIter;
-}
-
-// Remote storage is infinite (always returns Remote)
-impl TypeList for Remote {
-    type Next = Remote;
 }
 
 // Terminator for the Local list
 struct TypeListEnd;
 impl TypeList for TypeListEnd {
+    type Iter = ();
     type Next = TypeListEnd;
 }
 impl StorageType for TypeListEnd {
     type ListT<'a, Item> = ();
+}
+
+// Helper struct to build type lists
+// This represents a node with iterator I and continuation Next
+struct LocalNode<I, Next: TypeList> {
+    _phantom: PhantomData<(I, Next)>,
+}
+
+impl<I, Next: TypeList> TypeList for LocalNode<I, Next> {
+    type Iter = I;
+    type Next = Local<Next>;
+}
+
+impl<I, Next: TypeList> StorageType for LocalNode<I, Next> {
+    type ListT<'a, Item> = ZeroCopyList<I, Item>;
 }
 
 // -----------Example usage of the Lists------------------
@@ -140,7 +150,7 @@ where
 }
 
 // Constructor for Local usage to enable type inference
-impl<'a, I1, I2> TestStruct<'a, Local<I1, Local<I2, TypeListEnd>>>
+impl<'a, I1, I2> TestStruct<'a, Local<LocalNode<I1, LocalNode<I2, TypeListEnd>>>>
 where
     I1: Iterator<Item = u32>,
     I2: Iterator<Item = u16>,
@@ -155,12 +165,12 @@ where
 
 // We implement Encode for TestStruct only when it uses Local storage (iterators)
 // The where clauses ensure that we have the correct structure of iterators
-impl<'a, Iter, NextIter> Encode for TestStruct<'a, Local<Iter, NextIter>>
+impl<'a, TL: TypeList> Encode for TestStruct<'a, Local<TL>>
 where
-    Local<Iter, NextIter>: StorageType,
-    NextIter: StorageType,
-    ListA<'a, Local<Iter, NextIter>>: Encode, // Encodes 'a' using the head iterator
-    ListB<'a, <Local<Iter, NextIter> as TypeList>::Next>: Encode, // Encodes 'b' using the rest of the chain
+    Local<TL>: StorageType,
+    TL::Next: StorageType,
+    ListA<'a, Local<TL>>: Encode, // Encodes 'a' using the head iterator
+    ListB<'a, <Local<TL> as TypeList>::Next>: Encode, // Encodes 'b' using the rest of the chain
 {
     fn encode(self, buf: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
         self.a.encode(buf)?;
@@ -211,7 +221,15 @@ where
 impl<'a, I1, I2>
     TestStruct2<
         'a,
-        Local<I1, Local<I2, Local<iter::Empty<u32>, Local<iter::Empty<u16>, TypeListEnd>>>>,
+        Local<
+            LocalNode<
+                I1,
+                LocalNode<
+                    I2,
+                    LocalNode<iter::Empty<u32>, LocalNode<iter::Empty<u16>, TypeListEnd>>,
+                >,
+            >,
+        >,
     >
 where
     I1: Iterator<Item = u32>,
@@ -228,7 +246,8 @@ where
 }
 
 // Builder methods for replacing fields
-impl<'a, I1, I2, I3, I4> TestStruct2<'a, Local<I1, Local<I2, Local<I3, Local<I4, TypeListEnd>>>>>
+impl<'a, I1, I2, I3, I4>
+    TestStruct2<'a, Local<LocalNode<I1, LocalNode<I2, LocalNode<I3, LocalNode<I4, TypeListEnd>>>>>>
 where
     I1: Iterator<Item = u32>,
     I2: Iterator<Item = u16>,
@@ -238,7 +257,10 @@ where
     pub fn with_c<NewI3>(
         self,
         i3: NewI3,
-    ) -> TestStruct2<'a, Local<I1, Local<I2, Local<NewI3, Local<I4, TypeListEnd>>>>>
+    ) -> TestStruct2<
+        'a,
+        Local<LocalNode<I1, LocalNode<I2, LocalNode<NewI3, LocalNode<I4, TypeListEnd>>>>>,
+    >
     where
         NewI3: Iterator<Item = u32>,
     {
@@ -253,7 +275,10 @@ where
     pub fn with_d<NewI4>(
         self,
         i4: NewI4,
-    ) -> TestStruct2<'a, Local<I1, Local<I2, Local<I3, Local<NewI4, TypeListEnd>>>>>
+    ) -> TestStruct2<
+        'a,
+        Local<LocalNode<I1, LocalNode<I2, LocalNode<I3, LocalNode<NewI4, TypeListEnd>>>>>,
+    >
     where
         NewI4: Iterator<Item = u16>,
     {
@@ -266,15 +291,14 @@ where
     }
 }
 
-impl<'a, Iter, NextIter> Encode for TestStruct2<'a, Local<Iter, NextIter>>
+impl<'a, TL: TypeList> Encode for TestStruct2<'a, Local<TL>>
 where
-    Local<Iter, NextIter>: StorageType,
+    Local<TL>: StorageType,
     // We implicitly require the chain structure by requiring Encode on the fields
-    ListA<'a, Local<Iter, NextIter>>: Encode,
-    ListB<'a, <Local<Iter, NextIter> as TypeList>::Next>: Encode,
-    ListA<'a, <<Local<Iter, NextIter> as TypeList>::Next as TypeList>::Next>: Encode,
-    ListB<'a, <<<Local<Iter, NextIter> as TypeList>::Next as TypeList>::Next as TypeList>::Next>:
-        Encode,
+    ListA<'a, Local<TL>>: Encode,
+    ListB<'a, <Local<TL> as TypeList>::Next>: Encode,
+    ListA<'a, <<Local<TL> as TypeList>::Next as TypeList>::Next>: Encode,
+    ListB<'a, <<<Local<TL> as TypeList>::Next as TypeList>::Next as TypeList>::Next>: Encode,
 {
     fn encode(self, buf: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
         self.a.encode(buf)?;
