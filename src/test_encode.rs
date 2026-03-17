@@ -1,7 +1,11 @@
 #![allow(unused)]
 use core::{convert::identity, iter, marker::PhantomData};
+use std::fmt::Debug;
 
 use crate::parse_encode::{Encode, Parse};
+
+mod zerocopy_list_macro;
+use zerocopy_list_macro::make_zerocopy_list;
 
 //------------Traits------------------
 
@@ -16,13 +20,15 @@ trait StorageType {
 }
 
 /// Local storage struct that stores type information for stuct fields
-struct Local<Elem, Next = NoT>(PhantomData<(Elem, Next)>);
+#[derive(Debug)]
+struct Local<Elem, Next = Nil>(PhantomData<(Elem, Next)>);
 impl<Elem, Next: StorageType> StorageType for Local<Elem, Next> {
     type Next = Next;
-    type Trunc = Local<Elem, NoT>;
+    type Trunc = Local<Elem, Nil>;
     type ListT<'a, Item> = ZeroCopyList<Elem, Item>;
 }
 
+#[derive(Debug)]
 struct Remote;
 impl StorageType for Remote {
     type Next = Remote;
@@ -32,11 +38,12 @@ impl StorageType for Remote {
 
 /// The no type type marker, this is used as the end of list marker for a storage type chain,
 /// as well as for elements that do not require a type generic type for the Local storage.
-struct NoT;
-impl StorageType for NoT {
-    type Next = NoT;
-    type Trunc = NoT;
-    type ListT<'a, Item> = NoT;
+#[derive(Debug)]
+struct Nil;
+impl StorageType for Nil {
+    type Next = Nil;
+    type Trunc = Nil;
+    type ListT<'a, Item> = Nil;
 }
 // ------ zerocopy list ------------------
 struct ZeroCopyList<T, Item>(T, PhantomData<Item>);
@@ -49,7 +56,7 @@ where
         self.0.try_for_each(|item| item.encode(buf))
     }
 }
-impl<Item> Encode for ZeroCopyList<NoT, Item> {
+impl<Item> Encode for ZeroCopyList<Nil, Item> {
     fn encode(self, buf: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
         unreachable!()
     }
@@ -118,6 +125,21 @@ where
     fn new(iter: Iter) -> Self {
         Self(ZeroCopyList::new(iter))
     }
+}
+
+// -----------Example macro usage------------------
+// The make_zerocopy_list! macro simplifies creating new list types.
+// It generates the struct definition and implementations for Parse and Encode.
+
+// Example: Create a list of u8 values with u8 length prefix
+make_zerocopy_list! {
+    #[length = u8]
+    struct ListC<'a, Location>(u8);
+}
+
+// Example: Create a list of u32 values with default u16 length prefix
+make_zerocopy_list! {
+    struct ListD<'a, Location>(u32);
 }
 
 // -----------Example usage of the Lists------------------
@@ -203,7 +225,7 @@ where
 }
 
 // Constructor for Local usage to enable type inference with default empty fields
-impl<'a, I1, I2> TestStruct2<'a, Local<I1, Local<I2, Local<NoT, Local<NoT>>>>>
+impl<'a, I1, I2> TestStruct2<'a, Local<I1, Local<I2, Local<Nil, Local<Nil>>>>>
 where
     I1: Iterator<Item = u32>,
     I2: Iterator<Item = u16>,
