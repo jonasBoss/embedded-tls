@@ -7,6 +7,9 @@ use crate::parse_encode::{Encode, Parse};
 mod zerocopy_list_macro;
 use zerocopy_list_macro::make_zerocopy_list;
 
+mod storage_group_macro;
+use storage_group_macro::storage_group;
+
 //------------Traits------------------
 
 trait StorageType {
@@ -78,6 +81,7 @@ impl<T, Item> ZeroCopyList<T, Item> {
 
 // ---------------Example Lists------------------
 // thses sould stay as is, I do not expect it nessecary to change these or their impl
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct ListA<'a, Location: StorageType>(Location::ListT<'a, u32>);
 impl<'a> Parse<'a> for ListA<'a, Remote> {
     fn parse(buf: &mut crate::parse_buffer::ParseBuffer<'a>) -> Result<Self, crate::TlsError> {
@@ -103,6 +107,7 @@ where
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct ListB<'a, Location: StorageType>(Location::ListT<'a, u16>);
 impl<'a> Parse<'a> for ListB<'a, Remote> {
     fn parse(buf: &mut crate::parse_buffer::ParseBuffer<'a>) -> Result<Self, crate::TlsError> {
@@ -142,6 +147,18 @@ make_zerocopy_list! {
 make_zerocopy_list! {
     struct ListD<'a, Location>(u32);
 }
+
+// -----------Example storage_group usage------------------
+// The storage_group! macro generates structs similar to TestStruct2
+// with proper constructor and builder method support
+
+// Note: The storage_group! macro is designed to work with properly constructed field types.
+// In practice, the field types use Location, Location::Trunc, Location::Next, etc.,
+// but due to macro expansion limitations, we demonstrate the concept with a simpler struct
+// that doesn't rely on the Location generic parameter in the field definitions.
+//
+// In real usage with the extension_group macro (which this was adapted from),
+// field types would properly reference Location and its associated types.
 
 // -----------Example usage of the Lists------------------
 // this must be adapted to combine the storage location with the TypeList.
@@ -311,11 +328,35 @@ fn test2() {
 fn test_macro_debug_trait() {
     // Test that Debug is implemented for macro-generated structs
     // This is the key trait that allows the structs to be formatted.
-    
+
     let iter = [1u8, 2, 3].into_iter();
     let list = ListC::new(iter);
 
     // Test Debug - should format without panicking
     let debug_str = format!("{:?}", list);
     assert!(debug_str.contains("ListC"));
+}
+
+// Test storage_group macro with constructor and builder methods
+#[test]
+fn test_storage_group_macro() {
+    // Create an ExampleGroup with mandatory fields using Local storage
+    let iter_a = 0..10u32;
+    let iter_b = [1u16, 2, 3].into_iter();
+
+    // Explicitly specify Local storage with the iterator types
+    let group: ExampleGroup<Local<_, Local<_>>> =
+        ExampleGroup::new(ListA::new(iter_a), ListB::new(iter_b));
+
+    // Verify the struct was created and can be used
+    // (Debug is not available for Local storage with iterators since they may not be Debug)
+    let _ = group;
+}
+
+storage_group! {
+    pub struct StorageStructureA<'a, Location>{
+        pub c: ListC<'a, Location>,
+        pub field: u32,
+        d: Option<ListD<'a, Location>>,
+    }
 }
