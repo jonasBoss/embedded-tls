@@ -180,6 +180,47 @@ macro_rules! make_zerocopy_list {
                 Self($crate::test_encode::ZeroCopyList::new(iter))
             }
         }
+
+        // Debug implementation - conditional on ListT implementing Debug
+        impl<'a, Location> core::fmt::Debug for $name<'a, Location>
+        where
+            Location: $crate::test_encode::StorageType,
+            <Location as $crate::test_encode::StorageType>::ListT<'a, $item>: core::fmt::Debug,
+        {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                f.debug_tuple(stringify!($name)).field(&self.0).finish()
+            }
+        }
+
+        // Clone implementation - conditional on ListT implementing Clone
+        impl<'a, Location> Clone for $name<'a, Location>
+        where
+            Location: $crate::test_encode::StorageType,
+            <Location as $crate::test_encode::StorageType>::ListT<'a, $item>: Clone,
+        {
+            fn clone(&self) -> Self {
+                Self(self.0.clone())
+            }
+        }
+
+        // PartialEq implementation - conditional on ListT implementing PartialEq
+        impl<'a, Location> PartialEq for $name<'a, Location>
+        where
+            Location: $crate::test_encode::StorageType,
+            <Location as $crate::test_encode::StorageType>::ListT<'a, $item>: PartialEq,
+        {
+            fn eq(&self, other: &Self) -> bool {
+                self.0 == other.0
+            }
+        }
+
+        // Eq implementation - conditional on ListT implementing Eq
+        impl<'a, Location> Eq for $name<'a, Location>
+        where
+            Location: $crate::test_encode::StorageType,
+            <Location as $crate::test_encode::StorageType>::ListT<'a, $item>: Eq,
+        {
+        }
     };
 }
 

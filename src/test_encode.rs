@@ -46,6 +46,7 @@ impl StorageType for Nil {
     type ListT<'a, Item> = Nil;
 }
 // ------ zerocopy list ------------------
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct ZeroCopyList<T, Item>(T, PhantomData<Item>);
 impl<T, Item> Encode for ZeroCopyList<T, Item>
 where
@@ -303,4 +304,18 @@ fn test2() {
     let mut buf = [0u8; 256];
     let mut crypto_buf = crate::buffer::CryptoBuffer::wrap(&mut buf);
     s.encode(&mut crypto_buf).unwrap();
+}
+
+// -----------Test trait implementations from macro------------------
+#[test]
+fn test_macro_debug_trait() {
+    // Test that Debug is implemented for macro-generated structs
+    // This is the key trait that allows the structs to be formatted.
+    
+    let iter = [1u8, 2, 3].into_iter();
+    let list = ListC::new(iter);
+
+    // Test Debug - should format without panicking
+    let debug_str = format!("{:?}", list);
+    assert!(debug_str.contains("ListC"));
 }
