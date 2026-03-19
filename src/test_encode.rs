@@ -337,26 +337,33 @@ fn test_macro_debug_trait() {
     assert!(debug_str.contains("ListC"));
 }
 
-// Test storage_group macro with constructor and builder methods
-#[test]
-fn test_storage_group_macro() {
-    // Create an ExampleGroup with mandatory fields using Local storage
-    let iter_a = 0..10u32;
-    let iter_b = [1u16, 2, 3].into_iter();
+make_zerocopy_list! {
+    struct GeneratedTestList<'a, Location>(u16);
+}
 
-    // Explicitly specify Local storage with the iterator types
-    let group: ExampleGroup<Local<_, Local<_>>> =
-        ExampleGroup::new(ListA::new(iter_a), ListB::new(iter_b));
-
-    // Verify the struct was created and can be used
-    // (Debug is not available for Local storage with iterators since they may not be Debug)
-    let _ = group;
+make_zerocopy_list! {
+    #[length = u8]
+    struct GeneratedTestList2<'a, Location>(u16);
 }
 
 storage_group! {
-    pub struct StorageStructureA<'a, Location>{
-        pub c: ListC<'a, Location>,
-        pub field: u32,
-        d: Option<ListD<'a, Location>>,
+    struct ExampleGroup<'a, Location> {
+        a: Option<GeneratedTestList2<'a, Location>>,
+        b: Option<GeneratedTestList<'a, Location>>
     }
 }
+
+// // Test storage_group macro with constructor and builder methods
+// #[test]
+// fn test_storage_group_macro() {
+//     // Create an ExampleGroup with mandatory fields using Local storage
+//     let iter_a = 0..10u32;
+//     let iter_b = [1u16, 2, 3].into_iter();
+
+//     // Explicitly specify Local storage with the iterator types
+//     let group = ExampleGroup::new(ListA::new(iter_a), ListB::new(iter_b));
+
+//     // Verify the struct was created and can be used
+//     // (Debug is not available for Local storage with iterators since they may not be Debug)
+//     let _ = group;
+// }

@@ -55,9 +55,10 @@ macro_rules! storage_group {
         storage_group!(
             @collect_fields
             [ $(#[$attr])* $vis $name ],
-            @mandatory [],
-            @optional [],
-            @field_list [],
+            @field_vis [],
+            @field_name [],
+            @field_type [],
+            @prev_loc_type [ Location ],
             @to_parse $($body)*
         );
     };
@@ -66,40 +67,21 @@ macro_rules! storage_group {
     (
         @collect_fields
         [ $($meta:tt)* ],
-        @mandatory [ $($mand:tt)* ],
-        @optional [ $($opt:tt)* ],
-        @field_list [ $($fl:tt)* ],
+        @field_vis [ $($f_vis:tt)* ],
+        @field_name [ $($f_name:ident)* ],
+        @field_type [ ${ $($f_t:tt)+ }* ],
+        @prev_loc_type [ $($p_loc_t:tt)* ],
         @to_parse
-        $field:ident : Option<$field_type:ty>
+        $vis:vis $field:ident : Option< $type:ident<'a, Location>>
         $(, $($rest:tt)*)?
     ) => {
         storage_group!(
             @collect_fields
             [ $($meta)* ],
-            @mandatory [ $($mand)* ],
-            @optional [ $($opt)* ($field, $field_type) ],
-            @field_list [ $($fl)* ($field, $field_type, true) ],
-            @to_parse $($($rest)*)?
-        );
-    };
-
-    // Collect mandatory field (not Option<...>)
-    (
-        @collect_fields
-        [ $($meta:tt)* ],
-        @mandatory [ $($mand:tt)* ],
-        @optional [ $($opt:tt)* ],
-        @field_list [ $($fl:tt)* ],
-        @to_parse
-        $field:ident : $field_type:ty
-        $(, $($rest:tt)*)?
-    ) => {
-        storage_group!(
-            @collect_fields
-            [ $($meta)* ],
-            @mandatory [ $($mand)* ($field, $field_type) ],
-            @optional [ $($opt)* ],
-            @field_list [ $($fl)* ($field, $field_type, false) ],
+            @field_vis [ $($f_vis)* $vis ],
+            @field_name [ $($f_name)* $name ],
+            @field_type [ ${ $($f_t)+ }* { Option< $type<'a, < $($p_loc_t)* ::Next as StorageType >::Trunc > > } ],
+            @prev_loc_type [< $($p_loc_t)* ::Next as StorageType >],
             @to_parse $($($rest)*)?
         );
     };
@@ -108,29 +90,11 @@ macro_rules! storage_group {
     (
         @collect_fields
         [ $(#[$attr:meta])* $vis:vis $name:ident ],
-        @mandatory [ $($mand:tt)* ],
-        @optional [ $($opt:tt)* ],
-        @field_list [ $($fl:tt)* ],
+        @field_vis [ $($f_vis:tt)* ],
+        @field_name [ $($f_name:ident)* ],
+        @field_type [ ${ $($f_t:tt)+ }* ],
+        @prev_loc_type [ $($p_loc_t:tt)* ],
         @to_parse
-    ) => {
-        storage_group!(
-            @generate
-            [ $(#[$attr])* $vis $name ],
-            @mandatory [ $($mand)* ],
-            @optional [ $($opt)* ]
-        );
-    };
-
-    // Generate the struct and all implementations
-    (
-        @generate
-        [ $(#[$attr:meta])* $vis:vis $name:ident ],
-        @mandatory [
-            $( ($mand_name:ident, $mand_type:ty) )*
-        ],
-        @optional [
-            $( ($opt_name:ident, $opt_type:ty) )*
-        ]
     ) => {
         // Struct definition with all fields
         $(#[$attr])*
@@ -138,60 +102,59 @@ macro_rules! storage_group {
         where
             Location: $crate::test_encode::StorageType,
         {
-            $( $mand_name: $mand_type, )*
-            $( $opt_name: Option<$opt_type>, )*
+            $( $f_viw $f_name: $f_t, )*
         }
 
-        // Parse implementation for Remote storage
-        impl<'a> $crate::parse_encode::Parse<'a> for $name<'a, $crate::test_encode::Remote> {
-            fn parse(buf: &mut $crate::parse_buffer::ParseBuffer<'a>) -> Result<Self, $crate::TlsError> {
-                Ok(Self {
-                    $( $mand_name: <$mand_type as $crate::parse_encode::Parse>::parse(buf)?, )*
-                    $( $opt_name: None, )*
-                })
-            }
-        }
+        // // Parse implementation for Remote storage
+        // impl<'a> $crate::parse_encode::Parse<'a> for $name<'a, $crate::test_encode::Remote> {
+        //     fn parse(buf: &mut $crate::parse_buffer::ParseBuffer<'a>) -> Result<Self, $crate::TlsError> {
+        //         Ok(Self {
+        //             $( $mand_name: <$mand_type as $crate::parse_encode::Parse>::parse(buf)?, )*
+        //             $( $opt_name: None, )*
+        //         })
+        //     }
+        // }
 
-        // Encode implementation for all storage types
-        impl<'a, Location> $crate::parse_encode::Encode for $name<'a, Location>
-        where
-            Location: $crate::test_encode::StorageType,
-            $( $mand_type: $crate::parse_encode::Encode, )*
-            $( $opt_type: $crate::parse_encode::Encode, )*
-        {
-            fn encode(self, buf: &mut $crate::buffer::CryptoBuffer) -> Result<(), $crate::TlsError> {
-                $( self.$mand_name.encode(buf)?; )*
-                $( if let Some(field) = self.$opt_name { field.encode(buf)?; } )*
-                Ok(())
-            }
-        }
+        // // Encode implementation for all storage types
+        // impl<'a, Location> $crate::parse_encode::Encode for $name<'a, Location>
+        // where
+        //     Location: $crate::test_encode::StorageType,
+        //     $( $mand_type: $crate::parse_encode::Encode, )*
+        //     $( $opt_type: $crate::parse_encode::Encode, )*
+        // {
+        //     fn encode(self, buf: &mut $crate::buffer::CryptoBuffer) -> Result<(), $crate::TlsError> {
+        //         $( self.$mand_name.encode(buf)?; )*
+        //         $( if let Some(field) = self.$opt_name { field.encode(buf)?; } )*
+        //         Ok(())
+        //     }
+        // }
 
-        // Constructor for types with mandatory fields
-        impl<'a, Location> $name<'a, Location>
-        where
-            Location: $crate::test_encode::StorageType,
-        {
-            $vis fn new($( $mand_name: $mand_type, )*) -> Self {
-                Self {
-                    $( $mand_name, )*
-                    $( $opt_name: None, )*
-                }
-            }
-        }
+        // // Constructor for types with mandatory fields
+        // impl<'a, Location> $name<'a, Location>
+        // where
+        //     Location: $crate::test_encode::StorageType,
+        // {
+        //     $vis fn new($( $mand_name: $mand_type, )*) -> Self {
+        //         Self {
+        //             $( $mand_name, )*
+        //             $( $opt_name: None, )*
+        //         }
+        //     }
+        // }
 
-        // Builder methods for optional fields
-        $(
-            impl<'a, Location> $name<'a, Location>
-            where
-                Location: $crate::test_encode::StorageType,
-            {
-                #[allow(dead_code)]
-                $vis fn $opt_name(mut self, value: $opt_type) -> Self {
-                    self.$opt_name = Some(value);
-                    self
-                }
-            }
-        )*
+        // // Builder methods for optional fields
+        // $(
+        //     impl<'a, Location> $name<'a, Location>
+        //     where
+        //         Location: $crate::test_encode::StorageType,
+        //     {
+        //         #[allow(dead_code)]
+        //         $vis fn $opt_name(mut self, value: $opt_type) -> Self {
+        //             self.$opt_name = Some(value);
+        //             self
+        //         }
+        //     }
+        // )*
     };
 }
 
