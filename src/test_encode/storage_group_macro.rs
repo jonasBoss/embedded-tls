@@ -15,35 +15,6 @@ impl<R> MaybeOk<R> for Option<R> {
     }
 }
 
-/// Macro for building structs that use the StorageType abstraction with a type-list chain.
-///
-/// This macro generates structs similar to TestStruct2, with:
-/// - A struct definition with proper `StorageType` bounds
-/// - Parse implementation for `Remote` storage
-/// - Encode implementation for `Local` storage
-/// - Constructor for Local types with mandatory fields
-/// - Builder methods for optional fields
-///
-/// The macro tracks field positions in the `StorageType` chain and generates appropriate
-/// constructor and builder methods.
-///
-/// # Example
-///
-/// ```ignore
-/// storage_group! {
-///     pub struct MyStruct<'a, Location> {
-///         field_a: ListA<'a, Location::Trunc>,
-///         field_b: ListB<'a, <Location::Next as StorageType>::Trunc>,
-///         field_c: Option<ListA<'a, <<Location::Next as StorageType>::Next as StorageType>::Trunc>>,
-///     }
-/// }
-/// ```
-///
-/// This generates:
-/// - Struct with `Location: StorageType` bound
-/// - `new(field_a, field_b)` constructor with mandatory fields
-/// - `.with_field_c(value)` builder method for optional field
-/// - Parse/Encode implementations
 macro_rules! storage_group {
     // Entry point: parse struct definition and separate fields
     (
@@ -69,7 +40,7 @@ macro_rules! storage_group {
         [ $($meta:tt)* ],
         @field_vis [ $($f_vis:tt)* ],
         @field_name [ $($f_name:ident)* ],
-        @field_type [ ${ $($f_t:tt)+ }* ],
+        @field_type [ $({ $($f_t:tt)+ })* ],
         @prev_loc_type [ $($p_loc_t:tt)* ],
         @to_parse
         $vis:vis $field:ident : Option< $type:ident<'a, Location>>
@@ -79,8 +50,8 @@ macro_rules! storage_group {
             @collect_fields
             [ $($meta)* ],
             @field_vis [ $($f_vis)* $vis ],
-            @field_name [ $($f_name)* $name ],
-            @field_type [ ${ $($f_t)+ }* { Option< $type<'a, < $($p_loc_t)* ::Next as StorageType >::Trunc > > } ],
+            @field_name [ $($f_name)* $field ],
+            @field_type [ $({ $($f_t)+ })* { Option< $type<'a, < $($p_loc_t)* ::Next as StorageType >::Trunc > > } ],
             @prev_loc_type [< $($p_loc_t)* ::Next as StorageType >],
             @to_parse $($($rest)*)?
         );
@@ -92,7 +63,7 @@ macro_rules! storage_group {
         [ $(#[$attr:meta])* $vis:vis $name:ident ],
         @field_vis [ $($f_vis:tt)* ],
         @field_name [ $($f_name:ident)* ],
-        @field_type [ ${ $($f_t:tt)+ }* ],
+        @field_type [ $({ $($f_t:tt)+ })* ],
         @prev_loc_type [ $($p_loc_t:tt)* ],
         @to_parse
     ) => {
@@ -102,7 +73,7 @@ macro_rules! storage_group {
         where
             Location: $crate::test_encode::StorageType,
         {
-            $( $f_viw $f_name: $f_t, )*
+            $( $f_vis $f_name: $($f_t)+, )*
         }
 
         // // Parse implementation for Remote storage

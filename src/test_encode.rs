@@ -348,7 +348,7 @@ make_zerocopy_list! {
 
 storage_group! {
     struct ExampleGroup<'a, Location> {
-        a: Option<GeneratedTestList2<'a, Location>>,
+        pub a: Option<GeneratedTestList2<'a, Location>>,
         b: Option<GeneratedTestList<'a, Location>>
     }
 }
