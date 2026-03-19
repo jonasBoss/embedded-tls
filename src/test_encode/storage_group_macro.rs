@@ -22,6 +22,7 @@ macro_rules! storage_group {
         $vis:vis struct $name:ident<'a, Location> {
             $($body:tt)*
         }
+        @generics( $($generics:ident),* )
     ) => {
         storage_group!(
             @collect_fields

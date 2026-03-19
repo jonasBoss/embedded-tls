@@ -352,6 +352,7 @@ storage_group! {
         b: Option<GeneratedTestList<'a, Location>>,
         d: GeneratedTestList<'a, Location>
     }
+    @generics(E1, E2, E3)
 }
 
 // // Test storage_group macro with constructor and builder methods
