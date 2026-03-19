@@ -56,7 +56,28 @@ macro_rules! storage_group {
             @to_parse $($($rest)*)?
         );
     };
-
+    // Collect mandatory field exact same as above but without the option
+    (
+        @collect_fields
+        [ $($meta:tt)* ],
+        @field_vis [ $($f_vis:tt)* ],
+        @field_name [ $($f_name:ident)* ],
+        @field_type [ $({ $($f_t:tt)+ })* ],
+        @prev_loc_type [ $($p_loc_t:tt)* ],
+        @to_parse
+        $vis:vis $field:ident : $type:ident<'a, Location>
+        $(, $($rest:tt)*)?
+    ) => {
+        storage_group!(
+            @collect_fields
+            [ $($meta)* ],
+            @field_vis [ $($f_vis)* $vis ],
+            @field_name [ $($f_name)* $field ],
+            @field_type [ $({ $($f_t)+ })* { $type<'a, < $($p_loc_t)* ::Next as StorageType >::Trunc > } ],
+            @prev_loc_type [< $($p_loc_t)* ::Next as StorageType >],
+            @to_parse $($($rest)*)?
+        );
+    };
     // Done collecting, generate code
     (
         @collect_fields
