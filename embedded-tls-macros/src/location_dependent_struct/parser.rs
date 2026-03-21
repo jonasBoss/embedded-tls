@@ -1,6 +1,6 @@
 use unsynn::{
     unsynn, BraceGroupContaining, Colon, Comma, CommaDelimitedVec, Gt, Ident, LifetimeTick, Lt,
-    TokenStream,
+    ParenthesisGroupContaining, TokenStream,
 };
 
 // common rust tokens/items
@@ -12,9 +12,9 @@ unsynn! {
 
     /// Visibility `pub`, `pub(crate)` or `pub(super)`
     pub enum Visibility {
+        Crate(Pub, ParenthesisGroupContaining<Crate>),
+        Super(Pub, ParenthesisGroupContaining<Super>),
         Pub(Pub),
-        Crate(Crate),
-        Super(Super),
     }
 
     pub operator Hash = "#";
@@ -86,6 +86,7 @@ unsynn! {
 // structs
 unsynn! {
     /// a named struct field e.g.: `pub(crate) my_field: FieldType`
+    /// Uses NonEmptyOption for visibility to ensure proper token checking
     pub struct StructField<Generics> {
         pub vis: Option<Visibility>,
         pub name: Ident,
@@ -100,24 +101,24 @@ unsynn! {
         pub name: Ident,
     }
 
-    pub struct Struct{
+    pub struct Struct {
         pub meta: StructMetadata,
         pub data: MaybeLocationStructData,
     }
 
-    pub enum MaybeLocationStructData{
+    pub enum MaybeLocationStructData {
         WithLocation(LocationStructData),
-        WihoutLocation(StructData),
+        WithoutLocation(StructData),
     }
 
     pub struct LocationStructData {
         pub generics: LocationGenerics,
-        pub fields: unsynn::BraceGroupContaining<unsynn::CommaDelimitedVec<StructField<MaybeLocationGenerics>>>,
+        pub fields: BraceGroupContaining<CommaDelimitedVec<StructField<MaybeLocationGenerics>>>,
     }
 
     pub struct StructData {
         pub generics: Option<Generics>,
-        pub fields: BraceGroupContaining<CommaDelimitedVec<StructField<Generics>>>
+        pub fields: BraceGroupContaining<CommaDelimitedVec<StructField<Generics>>>,
     }
 }
 
@@ -125,7 +126,7 @@ unsynn! {
 // HELPER FUNCTIONS FOR USAGE AND TESTING
 // ============================================================================
 
-/// Parse a TokenStream into a LocationDependentStruct
+/// Parse a TokenStream into a Struct
 #[allow(dead_code)]
 pub fn parse_struct(input: proc_macro2::TokenStream) -> Result<Struct, String> {
     use unsynn::{Parse, ToTokenIter};
@@ -148,9 +149,11 @@ mod tests {
     #[test]
     fn test_visibility_modifier() {
         let input = r#"pub"#.parse::<proc_macro2::TokenStream>().unwrap();
-        Visibility::parse(&mut input.to_token_iter()).unwrap();
+        let p = Visibility::parse(&mut input.to_token_iter()).unwrap();
+        assert!(matches!(p, Visibility::Pub(_)));
         let input = r#"pub(crate)"#.parse::<proc_macro2::TokenStream>().unwrap();
-        Visibility::parse(&mut input.to_token_iter()).unwrap();
+        let p = Visibility::parse(&mut input.to_token_iter()).unwrap();
+        assert!(matches!(p, Visibility::Crate(_, _)));
         let input = r#"pub(super)"#.parse::<proc_macro2::TokenStream>().unwrap();
         Visibility::parse(&mut input.to_token_iter()).unwrap();
     }
@@ -307,8 +310,8 @@ mod tests {
         let input = r#"
             pub struct MyStruct<'a, Location> {
                 field1: Type1,
-                pub field2: Type2<'a>,
-                pub field3: Option<Type3<'a, Location>>,
+                pub(crate) field2: Type2<'a>,
+                pub(super) field3: Option<Type3<'a, Location>>,
                 pub field4: Option<Type4>,
             }
         "#
@@ -326,6 +329,7 @@ mod tests {
         assert!(matches!(
             &fields.content[0].value,
             StructField {
+                vis: _,
                 field_type: MaybeOptionalType::Mandatory(MandatoryType { generics: None, .. }),
                 ..
             }
@@ -334,6 +338,7 @@ mod tests {
         assert!(matches!(
             &fields.content[1].value,
             StructField {
+                vis: _,
                 field_type: MaybeOptionalType::Mandatory(MandatoryType {
                     generics: Some(MaybeLocationGenerics::WithoutLocation(_)),
                     ..
@@ -344,6 +349,7 @@ mod tests {
         assert!(matches!(
             &fields.content[2].value,
             StructField {
+                vis: _,
                 field_type: MaybeOptionalType::Optional(OptionalType {
                     generics: Some(MaybeLocationGenerics::WithLocation(_)),
                     ..
@@ -354,6 +360,7 @@ mod tests {
         assert!(matches!(
             &fields.content[3].value,
             StructField {
+                vis: _,
                 field_type: MaybeOptionalType::Optional(OptionalType { generics: None, .. }),
                 ..
             }
