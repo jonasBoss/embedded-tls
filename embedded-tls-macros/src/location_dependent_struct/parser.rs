@@ -1,151 +1,123 @@
-use unsynn::{unsynn, Ident, TokenStream};
+use unsynn::{
+    unsynn, BraceGroupContaining, Colon, Comma, CommaDelimitedVec, Gt, Ident, LifetimeTick, Lt,
+    TokenStream,
+};
 
-// ============================================================================
-// GRAMMAR SPECIFICATION
-// ============================================================================
-//
-// [#\[:meta\]]*
-// :vis? struct :ident <'a, loc> {
-//     [
-//          [ :vis? :ident \: :ident [[<'a, loc>] || [<'a>]]?] ||
-//          [ :vis? :ident \: Option<:ident [[<'a, loc>] || [<'a>]]?]>
-//     ,]*
-// }
-//
-// PARSING DETAILS:
-//   - Attributes: zero or more #[...] attributes
-//   - Visibility: optional (pub, pub(crate), pub(super))
-//   - Struct name: identifier
-//   - Generic params: <'a, Location> (location param always present)
-//   - Fields: comma-delimited, optionally wrapped in Option<...>
-//   - Field type: optionally location-dependent (with lifetime and Location)
-//
-// ============================================================================
-
+// common rust tokens/items
 unsynn! {
-    // ========================================================================
-    // KEYWORDS
-    // ========================================================================
-
     pub keyword Pub = "pub";
     pub keyword Crate = "crate";
     pub keyword Super = "super";
-    pub keyword Struct = "struct";
-    pub keyword OptionKw = "Option";
+    pub keyword StructKw = "struct";
 
-    // ========================================================================
-    // OPERATORS
-    // ========================================================================
-
-    pub operator Hash = "#";
-    pub operator Lt = "<";
-    pub operator Gt = ">";
-    pub operator Colon = ":";
-    pub operator Comma = ",";
-
-    // ========================================================================
-    // VISIBILITY MODIFIER
-    // ========================================================================
-
+    /// Visibility `pub`, `pub(crate)` or `pub(super)`
     pub enum Visibility {
         Pub(Pub),
         Crate(Crate),
         Super(Super),
     }
 
-    // ========================================================================
-    // GENERIC PARAMETERS FOR TYPES
-    // ========================================================================
-
-    // Generic parameters on a type: <'a, Location> or <'a>
-    pub enum TypeGenerics {
-        // <'lifetime, LocationType>
-        WithLocation(TypeGenericsWithLocation),
-        // <'lifetime>
-        WithoutLocation(TypeGenericsWithoutLocation),
-    }
-
-    pub struct TypeGenericsWithLocation {
-        pub lt: Lt,
-        pub lifetime: Ident,
-        pub comma: Comma,
-        pub location_type: Ident,
-        pub gt: Gt,
-    }
-
-    pub struct TypeGenericsWithoutLocation {
-        pub lt: Lt,
-        pub lifetime: Ident,
-        pub gt: Gt,
-    }
-
-    // ========================================================================
-    // FIELD TYPE - WITH OR WITHOUT OPTION
-    // ========================================================================
-
-    pub enum FieldType {
-        // Optional wraps the type in Option<...>
-        Optional(OptionalFieldType),
-        // Mandatory is just the type, possibly with generics
-        Mandatory(MandatoryFieldType),
-    }
-
-    pub struct OptionalFieldType {
-        pub option_kw: OptionKw,
-        pub lt: Lt,
-        pub type_name: Ident,
-        pub generics: ::std::option::Option<TypeGenerics>,
-        pub gt: Gt,
-    }
-
-    pub struct MandatoryFieldType {
-        pub type_name: Ident,
-        pub generics: ::std::option::Option<TypeGenerics>,
-    }
-
-    // ========================================================================
-    // STRUCT FIELD
-    // ========================================================================
-
-    pub struct StructField {
-        pub vis: ::std::option::Option<Visibility>,
-        pub name: Ident,
-        pub colon: Colon,
-        pub field_type: FieldType,
-    }
-
-    // ========================================================================
-    // STRUCT GENERIC PARAMETERS <'a, Location>
-    // ========================================================================
-
-    pub struct StructGenericParams {
-        pub lt: Lt,
-        pub lifetime: Ident,
-        pub comma: Comma,
-        pub location_type: Ident,
-        pub gt: Gt,
-    }
-
-    // ========================================================================
-    // ATTRIBUTE (for #[...])
-    // ========================================================================
-
+    pub operator Hash = "#";
+    /// a attribute `#[...]`
     pub struct Attribute {
         pub hash: Hash,
         pub content: unsynn::BracketGroupContaining<TokenStream>,
     }
+}
 
-    // ========================================================================
-    // MAIN STRUCT DEFINITION
-    // ========================================================================
+// location generics
+unsynn! {
+    pub keyword A = "a";
+    pub keyword LocationKw = "Location";
 
-    pub struct LocationDependentStruct {
-        pub attributes: ::std::vec::Vec<Attribute>,
-        pub vis: ::std::option::Option<Visibility>,
-        pub struct_kw: Struct,
+    /// Generic parameters on a type: `<'a, Location>` or `<'a>`
+    pub enum MaybeLocationGenerics {
+        WithLocation(LocationGenerics),
+        WithoutLocation(Generics),
+    }
+
+    pub struct TickA {
+        tick: LifetimeTick,
+        a: A,
+    }
+
+    /// `<'a, Location>`
+    pub struct LocationGenerics {
+        pub lt: Lt,
+        pub lifetime: TickA,
+        pub comma: Comma,
+        pub location_kw: LocationKw,
+        pub gt: Gt,
+    }
+
+    /// `<'a>`
+    pub struct Generics {
+        pub lt: Lt,
+        pub lifetime: TickA,
+        pub gt: Gt,
+    }
+}
+
+// optional types
+unsynn! {
+    pub keyword OptionKw = "Option";
+    /// a field type: `Option<InnerType>` or `Type`
+    pub enum MaybeOptionalType<Generics> {
+        // Optional wraps the type in Option<...>
+        Optional(OptionalType<Generics>),
+        // Mandatory is just the type, possibly with generics
+        Mandatory(MandatoryType<Generics>),
+    }
+
+    pub struct OptionalType<Generics> {
+        pub option_kw: OptionKw,
+        pub lt: Lt,
+        pub type_name: Ident,
+        pub generics: Option<Generics>,
+        pub gt: Gt,
+    }
+
+    pub struct MandatoryType<Generics> {
+        pub type_name: Ident,
+        pub generics: Option<Generics>,
+    }
+}
+
+// structs
+unsynn! {
+    /// a named struct field e.g.: `pub(crate) my_field: FieldType`
+    pub struct StructField<Generics> {
+        pub vis: Option<Visibility>,
         pub name: Ident,
-        pub generics: StructGenericParams,
-        pub fields: unsynn::BraceGroupContaining<unsynn::CommaDelimitedVec<StructField>>,
+        pub colon: Colon,
+        pub field_type: MaybeOptionalType<Generics>,
+    }
+
+    pub struct StructMetadata {
+        pub attributes: Vec<Attribute>,
+        pub vis: Option<Visibility>,
+        pub struct_kw: StructKw,
+        pub name: Ident,
+    }
+
+    pub struct Struct{
+        pub meta: StructMetadata,
+        pub data: MaybeLocationStructData,
+    }
+
+    pub enum MaybeLocationStructData{
+        WithLocation(LocationStructData),
+        WihoutLocation(StructData),
+    }
+
+    pub struct LocationStructData {
+        pub generics: LocationGenerics,
+        pub fields: unsynn::BraceGroupContaining<unsynn::CommaDelimitedVec<StructField<MaybeLocationGenerics>>>,
+    }
+
+    pub struct StructData {
+        pub generics: Option<Generics>,
+        pub fields: BraceGroupContaining<CommaDelimitedVec<StructField<Generics>>>
     }
 }
 
@@ -155,16 +127,33 @@ unsynn! {
 
 /// Parse a TokenStream into a LocationDependentStruct
 #[allow(dead_code)]
-pub fn parse_struct(input: proc_macro2::TokenStream) -> Result<LocationDependentStruct, String> {
+pub fn parse_struct(input: proc_macro2::TokenStream) -> Result<Struct, String> {
     use unsynn::{Parse, ToTokenIter};
-
     let mut tokens = input.to_token_iter();
-    LocationDependentStruct::parse(&mut tokens).map_err(|e| format!("Parse error: {}", e))
+    Struct::parse(&mut tokens).map_err(|e| format!("Parse error: {}", e))
 }
 
 #[cfg(test)]
 mod tests {
+    use unsynn::{Parse, ToTokenIter};
+
     use super::*;
+
+    #[test]
+    fn test_generics_with_location() {
+        let input = r#"<'a, Location>"#.parse::<proc_macro2::TokenStream>().unwrap();
+        LocationGenerics::parse(&mut input.to_token_iter()).unwrap();
+    }
+
+    #[test]
+    fn test_visibility_modifier() {
+        let input = r#"pub"#.parse::<proc_macro2::TokenStream>().unwrap();
+        Visibility::parse(&mut input.to_token_iter()).unwrap();
+        let input = r#"pub(crate)"#.parse::<proc_macro2::TokenStream>().unwrap();
+        Visibility::parse(&mut input.to_token_iter()).unwrap();
+        let input = r#"pub(super)"#.parse::<proc_macro2::TokenStream>().unwrap();
+        Visibility::parse(&mut input.to_token_iter()).unwrap();
+    }
 
     #[test]
     fn test_simple_struct() {
@@ -318,18 +307,56 @@ mod tests {
         let input = r#"
             pub struct MyStruct<'a, Location> {
                 field1: Type1,
-                field2: Type2<'a>,
-                field3: Option<Type3<'a, Location>>,
-                field4: Option<Type4>,
+                pub field2: Type2<'a>,
+                pub field3: Option<Type3<'a, Location>>,
+                pub field4: Option<Type4>,
             }
         "#
         .parse::<proc_macro2::TokenStream>()
         .unwrap();
 
-        let result = parse_struct(input);
-        assert!(
-            result.is_ok(),
-            "Failed to parse struct with multiple different field types"
-        );
+        let Struct {
+            data: MaybeLocationStructData::WithLocation(LocationStructData { fields, .. }),
+            ..
+        } = Struct::parse(&mut input.to_token_iter()).unwrap()
+        else {
+            panic!("parsed into wrong structure")
+        };
+
+        assert!(matches!(
+            &fields.content[0].value,
+            StructField {
+                field_type: MaybeOptionalType::Mandatory(MandatoryType { generics: None, .. }),
+                ..
+            }
+        ));
+
+        assert!(matches!(
+            &fields.content[1].value,
+            StructField {
+                field_type: MaybeOptionalType::Mandatory(MandatoryType {
+                    generics: Some(MaybeLocationGenerics::WithoutLocation(_)),
+                    ..
+                }),
+                ..
+            }
+        ));
+        assert!(matches!(
+            &fields.content[2].value,
+            StructField {
+                field_type: MaybeOptionalType::Optional(OptionalType {
+                    generics: Some(MaybeLocationGenerics::WithLocation(_)),
+                    ..
+                }),
+                ..
+            }
+        ));
+        assert!(matches!(
+            &fields.content[3].value,
+            StructField {
+                field_type: MaybeOptionalType::Optional(OptionalType { generics: None, .. }),
+                ..
+            }
+        ));
     }
 }
