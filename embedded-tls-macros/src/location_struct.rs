@@ -12,8 +12,8 @@ unsynn! {
     keyword NilType = "Nil"; // todo: make this a fully qualified path
     keyword LocalTypeKw = "Local"; // todo: make this a fully qualified path
 
-    /// Generic parameters on a type: `<'a, Location>` or `<'a>` or nothing
-    pub enum MaybeLocationGenerics {
+    /// Generic parameters on a type: `<'a, #LocationGenerics>` or `<'a>` or nothing
+    pub enum MaybeLocationGenerics<LocationGenerics> {
         WithLocation(LocationGenerics),
         WithoutLocation(Option<Generics>),
     }
@@ -25,11 +25,17 @@ unsynn! {
     }
 
     /// `<'a, Location>`
-    pub struct LocationGenerics {
+    pub struct InputLocationGenerics {
         lt: Lt,
         lifetime: TickA,
         comma: Comma,
         location_kw: LocationKw,
+        gt: Gt,
+    }
+
+    pub struct OutputLocationGenerics {
+        start: (Lt, TickA, Comma),
+        pub location_trunc: LocationAsStorageTypeTrunc,
         gt: Gt,
     }
 
@@ -40,14 +46,14 @@ unsynn! {
     pub struct Generics(Lt, TickA, Gt);
 
     /// parse a struct definition that may have a generic `Location` parameter
-    pub struct MaybeLocationStruct {
+    pub struct MaybeLocationStruct<LocationGenerics = InputLocationGenerics> {
         pub meta: StructMetadata,
-        pub data: MaybeLocationStructData,
+        pub data: MaybeLocationStructData<LocationGenerics>,
     }
 
-    pub enum MaybeLocationStructData {
+    pub enum MaybeLocationStructData<LocationGenerics> {
         /// a struct that parses with `<'a, Location>` in the generics
-        WithLocation(StructData<LocationGenericsWithBound, MaybeLocationGenerics>),
+        WithLocation(StructData<LocationGenericsWithBound, MaybeLocationGenerics<LocationGenerics>>),
         /// a struct that has no `Location` in the generics
         WithoutLocation(StructData<Option<Generics>, Option<Generics>>),
     }
