@@ -1,4 +1,4 @@
-use unsynn::{quote, unsynn, Comma, Gt, Ident, LifetimeTick, Lt, Parser, PathSep, ToTokens};
+use unsynn::{quote, unsynn, Colon, Comma, Gt, Ident, LifetimeTick, Lt, Parser, PathSep, ToTokens};
 
 use crate::common::{StructData, StructMetadata};
 
@@ -33,6 +33,9 @@ unsynn! {
         gt: Gt,
     }
 
+    /// `<'a, Location: StorageType>`
+    pub struct LocationGenericsWithBound(Lt, TickA, Comma, LocationKw, Colon, StorageTypeTrait, Gt);
+
     /// `<'a>`
     pub struct Generics(Lt, TickA, Gt);
 
@@ -44,7 +47,7 @@ unsynn! {
 
     pub enum MaybeLocationStructData {
         /// a struct that parses with `<'a, Location>` in the generics
-        WithLocation(StructData<LocationGenerics, MaybeLocationGenerics>),
+        WithLocation(StructData<LocationGenericsWithBound, MaybeLocationGenerics>),
         /// a struct that has no `Location` in the generics
         WithoutLocation(StructData<Option<Generics>, Option<Generics>>),
     }

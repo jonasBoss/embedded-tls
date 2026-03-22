@@ -33,7 +33,7 @@ mod tests {
     #[test]
     fn test_struct_multiple_fields() {
         let input = r#"
-            pub struct MyStruct<'a, Location> {
+            pub struct MyStruct<'a, Location: StorageType> {
                 field1: Type1,
                 pub(crate) field2: Type2<'a>,
                 pub(super) field3: Option<Type3<'a, Location>>,
