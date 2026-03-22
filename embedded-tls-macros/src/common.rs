@@ -8,6 +8,7 @@ unsynn! {
     pub keyword Crate = "crate";
     pub keyword Super = "super";
     pub keyword StructKw = "struct";
+    pub keyword As = "as";
 
     pub enum Visibility {
         Crate(Pub, ParenthesisGroupContaining<Crate>),
