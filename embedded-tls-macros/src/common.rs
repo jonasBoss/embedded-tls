@@ -52,6 +52,18 @@ unsynn! {
     }
 }
 
+impl<Generics> OptionalType<Generics> {
+    pub fn new(type_name: Ident, generics: Generics) -> Self {
+        Self {
+            option_kw: OptionKw::default(),
+            lt: Lt::default(),
+            type_name,
+            generics,
+            gt: Gt::default(),
+        }
+    }
+}
+
 unsynn! {
     /// the metadata of a struct.
     /// This parses/tokenizes everything up to the generics section of a struct definition

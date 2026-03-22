@@ -1,6 +1,11 @@
-use unsynn::{quote, unsynn, Colon, Comma, Gt, Ident, LifetimeTick, Lt, Parser, PathSep, ToTokens};
+use unsynn::{
+    quote, unsynn, BraceGroupContaining, Colon, Comma, CommaDelimitedVec, Gt, Ident, LifetimeTick,
+    Lt, Parser, PathSep, ToTokens, TrailingDelimiter::Forbidden,
+};
 
-use crate::common::{StructData, StructMetadata};
+use crate::common::{
+    MandatoryType, MaybeOptionalType, OptionalType, StructData, StructField, StructMetadata,
+};
 
 // location generics
 unsynn! {
@@ -19,12 +24,14 @@ unsynn! {
     }
 
     /// `'a`
+    #[derive(Default)]
     struct TickA {
         tick: LifetimeTick,
         a: A,
     }
 
     /// `<'a, Location>`
+    #[derive(Default)]
     pub struct InputLocationGenerics {
         lt: Lt,
         lifetime: TickA,
@@ -33,6 +40,7 @@ unsynn! {
         gt: Gt,
     }
 
+    #[derive(Default)]
     pub struct OutputLocationGenerics {
         start: (Lt, TickA, Comma),
         pub location_trunc: LocationAsStorageTypeTrunc,
@@ -61,7 +69,7 @@ unsynn! {
 
 /// `Location` or `<Location::Next as StorageType>` or ...
 /// depending on depth
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct LocationAsStorageType {
     pub depth: usize,
 }
@@ -84,6 +92,7 @@ impl Parser for LocationAsStorageType {
 
 unsynn! {
     /// [`LocationAsStorageType`]`::Trunc`
+    #[derive(Default)]
     pub struct LocationAsStorageTypeTrunc{
         pub base_type: LocationAsStorageType,
         path_sep: PathSep,
@@ -119,5 +128,134 @@ impl ToTokens for LocalTypeList {
 impl Parser for LocalTypeList {
     fn parser(_tokens: &mut unsynn::TokenIter) -> unsynn::Result<Self> {
         unimplemented!()
+    }
+}
+
+impl InputLocationGenerics {
+    pub fn to_output(self, depth: usize) -> OutputLocationGenerics {
+        OutputLocationGenerics::from_depth(depth)
+    }
+}
+impl OutputLocationGenerics {
+    pub fn from_depth(depth: usize) -> Self {
+        Self {
+            location_trunc: LocationAsStorageTypeTrunc {
+                base_type: LocationAsStorageType { depth },
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+}
+
+impl MaybeOptionalType<MaybeLocationGenerics<InputLocationGenerics>> {
+    pub fn is_location_dependent(&self) -> bool {
+        use MaybeLocationGenerics::*;
+        use MaybeOptionalType::*;
+        match self {
+            Optional(OptionalType {
+                generics: WithLocation(_),
+                ..
+            }) => true,
+            Mandatory(MandatoryType {
+                generics: WithLocation(_),
+                ..
+            }) => true,
+            _ => false,
+        }
+    }
+
+    fn to_output_generics(
+        self,
+        depth: usize,
+    ) -> MaybeOptionalType<MaybeLocationGenerics<OutputLocationGenerics>> {
+        use MaybeLocationGenerics::*;
+        use MaybeOptionalType::*;
+        match self {
+            Optional(OptionalType {
+                type_name,
+                generics: WithLocation(generics),
+                ..
+            }) => Optional(OptionalType::new(
+                type_name,
+                WithLocation(generics.to_output(depth)),
+            )),
+            Mandatory(MandatoryType {
+                type_name,
+                generics: WithLocation(generics),
+            }) => Mandatory(MandatoryType {
+                type_name,
+                generics: WithLocation(generics.to_output(depth)),
+            }),
+            Optional(OptionalType {
+                type_name,
+                generics: WithoutLocation(generics),
+                ..
+            }) => Optional(OptionalType::new(type_name, WithoutLocation(generics))),
+            Mandatory(MandatoryType {
+                type_name,
+                generics: WithoutLocation(generics),
+            }) => Mandatory(MandatoryType {
+                type_name,
+                generics: WithoutLocation(generics),
+            }),
+        }
+    }
+}
+
+impl From<StructData<LocationGenericsWithBound, MaybeLocationGenerics<InputLocationGenerics>>>
+    for StructData<LocationGenericsWithBound, MaybeLocationGenerics<OutputLocationGenerics>>
+{
+    fn from(
+        value: StructData<LocationGenericsWithBound, MaybeLocationGenerics<InputLocationGenerics>>,
+    ) -> Self {
+        let StructData { generics, fields } = value;
+        let mut new_fields = Vec::new();
+        let mut depth = 0;
+        for field in fields.content {
+            let StructField {
+                vis,
+                name,
+                colon,
+                field_type,
+            } = field.value;
+            let new_type;
+            if field_type.is_location_dependent() {
+                new_type = field_type.to_output_generics(depth);
+                depth += 1;
+            } else {
+                new_type = field_type.to_output_generics(0);
+            }
+            new_fields.push(StructField {
+                vis,
+                name,
+                colon,
+                field_type: new_type,
+            });
+        }
+        let new_fields = CommaDelimitedVec::<_, Forbidden, _, _>::from_iter(new_fields);
+        return StructData {
+            generics,
+            fields: BraceGroupContaining::new(new_fields.into()),
+        };
+    }
+}
+
+impl From<MaybeLocationStruct> for MaybeLocationStruct<OutputLocationGenerics> {
+    fn from(value: MaybeLocationStruct) -> Self {
+        let MaybeLocationStruct { meta, data } = value;
+        let struct_data = match data {
+            MaybeLocationStructData::WithLocation(struct_data) => struct_data,
+            MaybeLocationStructData::WithoutLocation(struct_data) => {
+                return MaybeLocationStruct {
+                    meta,
+                    data: MaybeLocationStructData::WithoutLocation(struct_data),
+                }
+            }
+        };
+        MaybeLocationStruct {
+            meta,
+            data: MaybeLocationStructData::WithLocation(struct_data.into()),
+        }
     }
 }

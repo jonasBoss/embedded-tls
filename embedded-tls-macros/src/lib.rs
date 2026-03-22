@@ -2,7 +2,7 @@ use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use unsynn::{Parse, ToTokens};
 
-use crate::location_struct::MaybeLocationStruct;
+use crate::location_struct::{InputLocationGenerics, MaybeLocationStruct};
 
 pub(crate) mod common;
 pub(crate) mod location_struct;
@@ -10,7 +10,9 @@ pub(crate) mod location_struct;
 #[proc_macro]
 pub fn make_location_dependent_struct(input: TokenStream) -> TokenStream {
     let tokens: TokenStream2 = input.into();
-    let _location_struct = match MaybeLocationStruct::parse_all(&mut tokens.into_token_iter()) {
+    let _location_struct = match MaybeLocationStruct::<InputLocationGenerics>::parse_all(
+        &mut tokens.into_token_iter(),
+    ) {
         Ok(s) => s,
         Err(e) => todo!("{e}"),
     };
@@ -43,7 +45,9 @@ mod tests {
         .parse::<proc_macro2::TokenStream>()
         .unwrap();
 
-        let parsed = MaybeLocationStruct::parse(&mut input.clone().to_token_iter()).unwrap();
+        let parsed =
+            MaybeLocationStruct::<InputLocationGenerics>::parse(&mut input.clone().to_token_iter())
+                .unwrap();
         let returned = parsed.tokens_to_string();
         let input = input.to_string();
         assert!(
