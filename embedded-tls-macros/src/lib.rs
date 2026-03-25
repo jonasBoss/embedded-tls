@@ -33,6 +33,38 @@ mod tests {
     }
 
     #[test]
+    fn test_struct_generation() {
+        let input = r#"
+            pub(crate) struct MyStruct<'a, Location: StorageType> {
+                field1: Type1<'a, Location>,
+                field2: Type2,
+                field3: Option<Type3<'a, Location>>,
+                field4: Option<Type4<'a>>,
+                field5: Type5<'a, Location>
+            }
+        "#
+        .parse::<proc_macro2::TokenStream>()
+        .unwrap();
+        let parsed =
+            MaybeLocationStruct::<InputLocationGenerics>::parse(&mut input.to_token_iter())
+                .unwrap();
+        let transformed = MaybeLocationStruct::<OutputLocationGenerics>::from(parsed);
+        let generated = transformed.tokens_to_string();
+        let expected = r#"
+            pub(crate) struct MyStruct <'a , Location: StorageType> {
+                field1: Type1<'a , Location::Trunc>,
+                field2: Type2,
+                field3: Option< Type3<'a, <Location::Next as StorageType>::Trunc>>,
+                field4: Option<Type4<'a>> ,
+                field5: Type5<'a, <<Location::Next as StorageType>::Next as StorageType>::Trunc>
+            }"#;
+        assert!(
+            eq_ignore_whitespace(expected, &generated),
+            "expected: {expected}\r\ngot: {generated}"
+        )
+    }
+
+    #[test]
     fn test_struct_multiple_fields() {
         let input = r#"
             pub struct MyStruct<'a, Location: StorageType> {
