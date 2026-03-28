@@ -18,8 +18,12 @@ unsynn! {
     pub keyword StorageTypeTrait = "StorageType";
     pub keyword NextKw = "Next";
     pub keyword TruncKw = "Trunc";
+    pub keyword NilType = "Nil";
+    pub keyword LocalTypeKw = "Local";
 
+    #[derive(Clone)]
     pub struct Visibility(Option<_Visibility>);
+    #[derive(Clone)]
     enum _Visibility {
         Crate(Pub, ParenthesisGroupContaining<Crate>),
         Super(Pub, ParenthesisGroupContaining<Super>),
@@ -27,6 +31,7 @@ unsynn! {
     }
 
     /// a attribute `#[...]`
+    #[derive(Clone)]
     pub struct Attribute {
         pub hash: Hash,
         pub content: unsynn::BracketGroupContaining<TokenStream>,
@@ -39,27 +44,33 @@ unsynn! {
     ///
     /// For simplicity this only supports these three variants of generics.
     /// If a input struct has more complex field types type-aliases must be used.
+    #[derive(Clone)]
     pub struct Generics<Location>(Option<_Generics<Location>>);
+    #[derive(Clone)]
     pub enum _Generics<Location> {
         Location{ start: (Lt, TickA, Comma), inner: Location, end: Gt},
         Lifetime((Lt, TickA, Gt)),
     }
 
     /// parse and tokenize `Location : StorageType`
+    #[derive(Clone)]
     pub struct LocationWithBound(LocationKw, Colon, StorageTypeTrait);
 
+    #[derive(Clone)]
     pub struct FieldType<Location>{
         pub ty: Ident,
         pub generics: Generics<Location>
     }
 
     /// parse and tokenize as `Option<T>` or `T`
+    #[derive(Clone)]
     pub enum MaybeOptional<T>{
         Optional{option: OptionKw, lt: Lt, inner: T, gt: Gt},
         Mandatory{inner: T},
     }
 
     /// a struct field like `pub name : Option<Type<'a, Location>>`
+    #[derive(Clone)]
     pub struct StructField<Location>{
         pub attributes: Vec<Attribute>,
         pub vis: Visibility,
@@ -90,6 +101,12 @@ unsynn! {
         pub base_type: LocationAsStorageType,
         pub path_sep: PathSep,
         pub trunc: TruncKw,
+    }
+
+    #[derive(Clone)]
+    pub enum NilOrIdent{
+        Nil(NilType),
+        Ident(Ident),
     }
 }
 
@@ -150,6 +167,12 @@ impl From<InputStruct> for OutputStruct {
     }
 }
 
+impl<T> Struct<T> {
+    pub fn iter_fields(&self) -> impl Iterator<Item = &StructField<T>> {
+        self.body.content.iter().map(|delimited| &delimited.value)
+    }
+}
+
 impl<T> MaybeOptional<T> {
     pub fn map<U>(self, f: impl FnOnce(T) -> U) -> MaybeOptional<U> {
         match self {
@@ -167,6 +190,15 @@ impl<T> MaybeOptional<T> {
             MaybeOptional::Mandatory { inner } => MaybeOptional::Mandatory { inner: f(inner) },
         }
     }
+    pub fn inner(&self) -> &T {
+        match self {
+            MaybeOptional::Optional { inner, .. } => inner,
+            MaybeOptional::Mandatory { inner } => inner,
+        }
+    }
+    pub fn is_optional(&self) -> bool {
+        matches!(self, MaybeOptional::Optional { .. })
+    }
 }
 
 impl<T> Generics<T> {
@@ -179,6 +211,11 @@ impl<T> Generics<T> {
             },
             _Generics::Lifetime(lt) => _Generics::Lifetime(lt),
         }))
+    }
+    pub fn has_location(&self) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|gen| matches!(gen, _Generics::Location { .. }))
     }
 }
 
@@ -213,6 +250,15 @@ impl<T> StructField<T> {
             name,
             colon,
             ty,
+        }
+    }
+}
+
+impl NilOrIdent {
+    pub fn ident(&self) -> Option<&Ident> {
+        match self {
+            NilOrIdent::Nil(_) => None,
+            NilOrIdent::Ident(ident) => Some(ident),
         }
     }
 }
