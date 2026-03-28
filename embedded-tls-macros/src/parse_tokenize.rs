@@ -2,7 +2,7 @@
 
 use unsynn::{
     quote, unsynn, BraceGroupContaining, Colon, Comma, CommaDelimitedVec, Gt, Ident, LifetimeTick,
-    Lt, ParenthesisGroupContaining, Parser, PathSep, ToTokens, TokenStream,
+    Lt, ParenthesisGroupContaining, Parser, PathSep, ToTokens, TokenStream, TrailingDelimiter,
 };
 
 unsynn! {
@@ -19,11 +19,11 @@ unsynn! {
     pub keyword NextKw = "Next";
     pub keyword TruncKw = "Trunc";
 
-    pub enum Visibility {
+    pub struct Visibility(Option<_Visibility>);
+    enum _Visibility {
         Crate(Pub, ParenthesisGroupContaining<Crate>),
         Super(Pub, ParenthesisGroupContaining<Super>),
         Pub(Pub),
-        Local,
     }
 
     /// a attribute `#[...]`
@@ -32,17 +32,17 @@ unsynn! {
         pub content: unsynn::BracketGroupContaining<TokenStream>,
     }
 
-    #[derive(Default)]
+    #[derive(Default, Clone)]
     pub struct TickA(LifetimeTick, A);
 
     /// parse and tokenize generics like `<'a, Location>`, `<'a>` or no generics.
     ///
     /// For simplicity this only supports these three variants of generics.
     /// If a input struct has more complex field types type-aliases must be used.
-    pub enum Generics<Location> {
+    pub struct Generics<Location>(Option<_Generics<Location>>);
+    pub enum _Generics<Location> {
         Location{ start: (Lt, TickA, Comma), inner: Location, end: Gt},
         Lifetime((Lt, TickA, Gt)),
-        None,
     }
 
     /// parse and tokenize `Location : StorageType`
@@ -76,6 +76,12 @@ unsynn! {
         pub name: Ident,
         pub generics: Generics<LocationWithBound>,
         pub body: BraceGroupContaining<CommaDelimitedVec<StructField<Location>>>
+    }
+
+    pub struct TestParser<Location>{
+        // pub name: Ident,
+        // pub generics: Option<Generics<LocationWithBound>>,
+        pub body: BraceGroupContaining<CommaDelimitedVec<(Visibility, Ident, Colon, MaybeOptional<FieldType<Location>>)>>
     }
 
     /// [`LocationAsStorageType`]`::Trunc`
@@ -113,6 +119,36 @@ impl Parser for LocationAsStorageType {
 /// the macro input
 pub type InputStruct = Struct<LocationKw>;
 pub type OutputStruct = Struct<LocationAsStorageTypeTrunc>;
+impl From<InputStruct> for OutputStruct {
+    fn from(value: InputStruct) -> Self {
+        let InputStruct {
+            attributes,
+            vis,
+            struct_kw,
+            name,
+            generics,
+            body,
+        } = value;
+
+        let mut location_generics = LocationAsStorageTypeTrunc::default();
+        let fields = body.content.into_iter().map(|delimited| {
+            delimited.value.map_location(|_| {
+                let new_generics = location_generics.clone();
+                location_generics.inc_depth();
+                new_generics
+            })
+        });
+        let fields = CommaDelimitedVec::<_, TrailingDelimiter::Forbidden, _, _>::from_iter(fields);
+        OutputStruct {
+            attributes,
+            vis,
+            name,
+            struct_kw,
+            generics,
+            body: BraceGroupContaining::new(fields.into()),
+        }
+    }
+}
 
 impl<T> MaybeOptional<T> {
     pub fn map<U>(self, f: impl FnOnce(T) -> U) -> MaybeOptional<U> {
@@ -135,15 +171,14 @@ impl<T> MaybeOptional<T> {
 
 impl<T> Generics<T> {
     pub fn map_location<U>(self, f: impl FnOnce(T) -> U) -> Generics<U> {
-        match self {
-            Generics::Location { start, inner, end } => Generics::Location {
+        Generics(self.0.map(|inner| match inner {
+            _Generics::Location { start, inner, end } => _Generics::Location {
                 start,
                 inner: f(inner),
                 end,
             },
-            Generics::Lifetime(lt) => Generics::Lifetime(lt),
-            Generics::None => Generics::None,
-        }
+            _Generics::Lifetime(lt) => _Generics::Lifetime(lt),
+        }))
     }
 }
 
