@@ -2,27 +2,39 @@ use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use unsynn::{Parse, ToTokens};
 
-use crate::location_struct::{InputLocationGenerics, MaybeLocationStruct};
+use crate::location_struct::{InputLocationGenerics, MaybeLocationStruct, OutputLocationGenerics};
 
 pub(crate) mod common;
 pub(crate) mod location_struct;
+pub(crate) mod parse_tokenize;
+pub(crate) mod struct_impl;
 
+/// The proc macro input type which is used to parse the token input
+pub(crate) type LocationStructInput = MaybeLocationStruct<InputLocationGenerics>;
+/// The proc macro output type used to generate code.
+pub(crate) type LocationStructOutput = MaybeLocationStruct<OutputLocationGenerics>;
+
+/// generate Parse, Encode, and a builder method for a struct.
 #[proc_macro]
 pub fn make_location_dependent_struct(input: TokenStream) -> TokenStream {
-    let tokens: TokenStream2 = input.into();
-    let _location_struct = match MaybeLocationStruct::<InputLocationGenerics>::parse_all(
-        &mut tokens.into_token_iter(),
-    ) {
-        Ok(s) => s,
-        Err(e) => todo!("{e}"),
-    };
+    let tokens: TokenStream2 = input.clone().into();
 
-    TokenStream::new()
+    let parsed = match LocationStructInput::parse_all(&mut tokens.into_token_iter()) {
+        Ok(s) => s,
+        Err(e) => panic!("Failed to parse struct: {input}\n Error: {e}"),
+    };
+    let transformed = LocationStructOutput::from(parsed);
+    let output = transformed.to_token_stream();
+    output.into()
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::{common::*, location_struct::*};
+    use crate::{
+        common::*,
+        location_struct::*,
+        parse_tokenize::{InputStruct, OutputStruct},
+    };
     use unsynn::{Parse, ToTokenIter, ToTokens};
 
     fn eq_ignore_whitespace(a: &str, b: &str) -> bool {
@@ -45,10 +57,8 @@ mod tests {
         "#
         .parse::<proc_macro2::TokenStream>()
         .unwrap();
-        let parsed =
-            MaybeLocationStruct::<InputLocationGenerics>::parse(&mut input.to_token_iter())
-                .unwrap();
-        let transformed = MaybeLocationStruct::<OutputLocationGenerics>::from(parsed);
+        let parsed = InputStruct::parse(&mut input.to_token_iter()).unwrap();
+        let transformed = OutputStruct::from(parsed);
         let generated = transformed.tokens_to_string();
         let expected = r#"
             pub(crate) struct MyStruct <'a , Location: StorageType> {

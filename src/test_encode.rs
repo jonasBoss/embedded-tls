@@ -98,10 +98,7 @@ where
         buf.with_u16_length(|buf| self.0.encode(buf))
     }
 }
-impl<'a, Iter> ListA<'a, Local<Iter>>
-where
-    Iter: Iterator<Item = u32>,
-{
+impl<'a, Iter> ListA<'a, Local<Iter>> {
     fn new(iter: Iter) -> Self {
         Self(ZeroCopyList::new(iter))
     }
@@ -124,10 +121,7 @@ where
         buf.with_u16_length(|buf| self.0.encode(buf))
     }
 }
-impl<'a, Iter> ListB<'a, Local<Iter>>
-where
-    Iter: Iterator<Item = u16>,
-{
+impl<'a, Iter> ListB<'a, Local<Iter>> {
     fn new(iter: Iter) -> Self {
         Self(ZeroCopyList::new(iter))
     }
@@ -245,8 +239,8 @@ where
 // Constructor for Local usage to enable type inference with default empty fields
 impl<'a, I1, I2> TestStruct2<'a, Local<I1, Local<I2, Local<Nil, Local<Nil>>>>>
 where
-    I1: Iterator<Item = u32>,
-    I2: Iterator<Item = u16>,
+    ListA<'a, Local<I1>>: Encode,
+    ListB<'a, Local<I2>>: Encode,
 {
     pub fn new(i1: I1, i2: I2) -> Self {
         Self {
