@@ -107,7 +107,7 @@ impl GenerationStruct {
 
     /// get the generic Local type for the struct.
     /// `<'a, Local<E1, Local<E2, Local<E3>>>`
-    fn type_list_generic(&self) -> Generics<LocalTypeList> {
+    pub fn type_list_generic(&self) -> Generics<LocalTypeList> {
         self.generics.clone().map_location(|_| {
             let mut list = Vec::new();
             for field in self.iter_location_fields().cloned() {
@@ -182,7 +182,9 @@ impl ToTokens for LocalTypeList {
 
 impl Generics<LocalTypeList> {
     /// spread `<'a, Local<E1, Local<Nil, Local<E3, Local<E4>>>>>` as `<'a, E1, E3, E4>`
-    fn spread_non_nil(&self) -> Generics<CommaDelimitedVec<Ident, TrailingDelimiter::Forbidden>> {
+    pub fn spread_non_nil(
+        &self,
+    ) -> Generics<CommaDelimitedVec<Ident, TrailingDelimiter::Forbidden>> {
         self.clone().map_location(|list| {
             let idents = list
                 .list
