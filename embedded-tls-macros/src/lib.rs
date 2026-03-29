@@ -2,7 +2,10 @@ use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use unsynn::{Parse, ToTokens};
 
-use crate::parse_tokenize::{InputStruct, OutputStruct};
+use crate::{
+    impl_generation::GenerationStruct,
+    parse_tokenize::{InputStruct, OutputStruct},
+};
 
 pub(crate) mod impl_generation;
 pub(crate) mod parse_tokenize;
@@ -17,7 +20,10 @@ pub fn make_location_dependent_struct(input: TokenStream) -> TokenStream {
         Err(e) => panic!("Failed to parse struct: {input}\n Error: {e}"),
     };
     let transformed = OutputStruct::from(parsed);
-    let output = transformed.to_token_stream();
+    let mut output = transformed.to_token_stream();
+    let generation = GenerationStruct::from(transformed);
+    output.extend(generation.new_impl());
+    output.extend(generation.builder_impl());
     output.into()
 }
 
@@ -27,13 +33,15 @@ mod tests {
         impl_generation::GenerationStruct,
         parse_tokenize::{InputStruct, OutputStruct},
     };
-    use unsynn::{Parse, ToTokenIter, ToTokens};
+    use rust_format::Formatter;
+    use unsynn::{Parse, ToTokenIter, ToTokens, TokenStream};
 
-    fn eq_ignore_whitespace(a: &str, b: &str) -> bool {
-        let a_chars = a.chars().filter(|c| !c.is_whitespace());
-        let b_chars = b.chars().filter(|c| !c.is_whitespace());
-
-        a_chars.eq(b_chars)
+    fn assert_code_equal(a: &str, b: TokenStream) {
+        let left = rust_format::PrettyPlease::default().format_str(a).unwrap();
+        let right = rust_format::PrettyPlease::default()
+            .format_tokens(b)
+            .unwrap();
+        pretty_assertions::assert_str_eq!(left, right);
     }
 
     #[test]
@@ -53,21 +61,18 @@ mod tests {
         .unwrap();
         let parsed = InputStruct::parse(&mut input.to_token_iter()).unwrap();
         let transformed = OutputStruct::from(parsed);
-        let generated = transformed.tokens_to_string();
+        let generated = transformed.to_token_stream();
         let expected = r#"
-            #[doc="some documentation"]
+            /// some documentation
             pub(crate) struct MyStruct<'a, Location: StorageType> {
                 field1: Type1<'a, Location::Trunc>,
-                #[doc="more documentation"]
+                /// more documentation
                 field2: Type2,
                 field3: Option<Type3<'a, <Location::Next as StorageType>::Trunc>>,
                 field4: Option<Type4<'a>>,
                 field5: Type5<'a, <<Location::Next as StorageType>::Next as StorageType>::Trunc>
             }"#;
-        assert!(
-            eq_ignore_whitespace(expected, &generated),
-            "expected: {expected}\r\ngot: {generated}"
-        )
+        assert_code_equal(expected, generated);
     }
 
     #[test]
@@ -86,8 +91,8 @@ mod tests {
         .parse::<proc_macro2::TokenStream>()
         .unwrap();
         let parsed = InputStruct::parse(&mut input.to_token_iter()).unwrap();
-        let transformed = GenerationStruct::from(parsed);
-        let generated = transformed.new_impl().to_string();
+        let transformed = GenerationStruct::from(OutputStruct::from(parsed));
+        let generated = transformed.new_impl();
         let expected = r#"
             impl<'a, E1, E3> MyStruct<'a, Local<E1, Local<Nil, Local<E3, Nil>>>>
             where
@@ -104,9 +109,41 @@ mod tests {
                 }
             }
         "#;
-        assert!(
-            eq_ignore_whitespace(expected, &generated),
-            "expected: {expected}\r\ngot: {generated}"
-        )
+        assert_code_equal(expected, generated);
+    }
+
+    #[test]
+    fn builder_impl_generation() {
+        let input = r#"
+            /// some documentation
+            pub(crate) struct MyStruct<'a, Location: StorageType> {
+                field1: Type1<'a, Location>,
+                /// more documentation
+                field2: Type2,
+                field3: Option<Type3<'a, Location>>,
+                field4: Option<Type4<'a>>,
+                field5: Type5<'a, Location>
+            }
+        "#
+        .parse::<proc_macro2::TokenStream>()
+        .unwrap();
+        let parsed = InputStruct::parse(&mut input.to_token_iter()).unwrap();
+        let transformed = GenerationStruct::from(OutputStruct::from(parsed));
+        let generated = transformed.builder_impl();
+        let expected = r#"
+            impl<'a, E1, E2, E3> MyStruct<'a, Local<E1, Local<E2, Local<E3, Nil>>>> {
+                pub fn field3<New>(self, field3: Type3<'a, Local<New, Nil>>)
+                -> MyStruct<'a, Local<E1, Local<New, Local<E3, Nil>>>> {
+                    let Self { field1, field2, field3, field4, field5, } = self;
+                    MyStruct { field1, field2, field4, field5, field3: Some (field3) }
+                }
+                pub fn field4 (self, field4: Type4<'a>)
+                -> MyStruct<'a, Local<E1, Local<E2, Local<E3, Nil>>>> {
+                    let Self { field1, field2, field3, field4, field5, } = self;
+                    MyStruct { field1, field2, field3, field5, field4: Some (field4) }
+                }
+            }
+            "#;
+        assert_code_equal(expected, generated);
     }
 }
