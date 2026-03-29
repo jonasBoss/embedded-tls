@@ -21,6 +21,7 @@ unsynn! {
     pub keyword TruncKw = "Trunc";
     pub keyword NilType = "Nil";
     pub keyword LocalTypeKw = "Local";
+    pub keyword RemoteTypeKw = "Remote";
     pub keyword ExtensionTypeKw = "extension_type";
 
     #[derive(Clone)]
@@ -268,6 +269,9 @@ impl<T> Generics<T> {
         self.0
             .as_ref()
             .is_some_and(|gen| matches!(gen, _Generics::Location { .. }))
+    }
+    pub fn has_lifetime(&self) -> bool {
+        self.0.is_some()
     }
 }
 
