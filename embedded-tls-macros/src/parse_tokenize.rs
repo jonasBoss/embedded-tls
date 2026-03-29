@@ -1,8 +1,9 @@
 //! This module defines all grammer for parsing and tokenizing structs
 
 use unsynn::{
-    quote, unsynn, BraceGroupContaining, Colon, Comma, CommaDelimitedVec, Gt, Ident, LifetimeTick,
-    Lt, ParenthesisGroupContaining, Parser, PathSep, ToTokens, TokenStream, TrailingDelimiter,
+    quote, unsynn, Assign, BraceGroupContaining, Colon, Comma, CommaDelimitedVec, Gt, Ident,
+    LifetimeTick, Lt, ParenthesisGroupContaining, Parser, PathSep, PathSepDelimitedVec, ToTokens,
+    TokenStream, TokenTree, TrailingDelimiter,
 };
 
 unsynn! {
@@ -20,6 +21,7 @@ unsynn! {
     pub keyword TruncKw = "Trunc";
     pub keyword NilType = "Nil";
     pub keyword LocalTypeKw = "Local";
+    pub keyword ExtensionTypeKw = "extension_type";
 
     #[derive(Clone)]
     pub struct Visibility(Option<_Visibility>);
@@ -30,11 +32,20 @@ unsynn! {
         Pub(Pub),
     }
 
+    #[derive(Clone)]
+    pub struct Path(PathSepDelimitedVec<Ident>);
+
     /// a attribute `#[...]`
     #[derive(Clone)]
     pub struct Attribute {
         pub hash: Hash,
-        pub content: unsynn::BracketGroupContaining<TokenStream>,
+        pub content: unsynn::BracketGroupContaining<AttributeData>,
+    }
+
+    #[derive(Clone)]
+    pub enum AttributeData {
+        ExtensionType((ExtensionTypeKw, Assign), Path),
+        Other(TokenStream)
     }
 
     #[derive(Default, Clone)]
@@ -72,7 +83,7 @@ unsynn! {
     /// a struct field like `pub name : Option<Type<'a, Location>>`
     #[derive(Clone)]
     pub struct StructField<Location>{
-        pub attributes: Vec<Attribute>,
+        pub attributes: Attributes,
         pub vis: Visibility,
         pub name: Ident,
         pub colon: Colon,
@@ -89,12 +100,6 @@ unsynn! {
         pub body: BraceGroupContaining<CommaDelimitedVec<StructField<Location>>>
     }
 
-    pub struct TestParser<Location>{
-        // pub name: Ident,
-        // pub generics: Option<Generics<LocationWithBound>>,
-        pub body: BraceGroupContaining<CommaDelimitedVec<(Visibility, Ident, Colon, MaybeOptional<FieldType<Location>>)>>
-    }
-
     /// [`LocationAsStorageType`]`::Trunc`
     #[derive(Default, Clone)]
     pub struct LocationAsStorageTypeTrunc{
@@ -107,6 +112,44 @@ unsynn! {
     pub enum NilOrIdent{
         Nil(NilType),
         Ident(Ident),
+    }
+}
+
+/// custom attribute parser, that will extract some of the attributes and will not tokenize them again.
+#[derive(Debug, Clone)]
+pub struct Attributes {
+    pub extension_type: Option<Path>,
+    pub tokenize: Vec<Attribute>,
+}
+impl Parser for Attributes {
+    fn parser(tokens: &mut unsynn::TokenIter) -> unsynn::Result<Self> {
+        let data = Vec::<Attribute>::parser(tokens)?;
+        let mut extension_type = None;
+        let mut tokenize = Vec::new();
+        for attribute in data {
+            match attribute.content.content {
+                AttributeData::ExtensionType((kw, _), path) => {
+                    if extension_type.is_some() {
+                        return unsynn::Error::other(
+                            Some(TokenTree::Ident(kw.0.into_inner())),
+                            tokens,
+                            "Duplicate `extension_type` attribute is not allowed".into(),
+                        );
+                    }
+                    extension_type = Some(path);
+                }
+                AttributeData::Other(_) => tokenize.push(attribute),
+            }
+        }
+        Ok(Self {
+            extension_type,
+            tokenize,
+        })
+    }
+}
+impl ToTokens for Attributes {
+    fn to_tokens(&self, tokens: &mut TokenStream) {
+        self.tokenize.to_tokens(tokens);
     }
 }
 
