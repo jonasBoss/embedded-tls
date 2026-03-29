@@ -199,6 +199,15 @@ impl<T> MaybeOptional<T> {
     pub fn is_optional(&self) -> bool {
         matches!(self, MaybeOptional::Optional { .. })
     }
+    pub fn make_mandatory(&self) -> Self
+    where
+        T: Clone,
+    {
+        match self.clone() {
+            MaybeOptional::Optional { inner, .. } => MaybeOptional::Mandatory { inner },
+            MaybeOptional::Mandatory { inner } => MaybeOptional::Mandatory { inner },
+        }
+    }
 }
 
 impl<T> Generics<T> {

@@ -10,3 +10,7 @@ proc-macro = true
 unsynn = {version="0.3.0"}
 proc-macro2 = "1.0"
 quote = "1.0.45"
+
+[dev-dependencies]
+pretty_assertions = "1.4.1"
+rust-format = {version="0.3.4", features = ["token_stream", "pretty_please"]}
