@@ -72,8 +72,6 @@ impl Encode for ServerName<'_> {
 }
 
 make_zerocopy_list! {
-    #[derive(Debug, Clone)]
-    #[cfg_attr(feature = "defmt", derive(defmt::Format))]
     pub struct ServerNameList<'a, Location>(ServerName<'a>);
 }
 

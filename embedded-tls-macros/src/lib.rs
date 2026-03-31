@@ -33,6 +33,37 @@ impl std::fmt::Display for Error {
 }
 
 /// generate Parse, Encode, and a builder method for a extension group.
+///
+/// # Usage
+///
+/// Structs may have no generics, a lifetime `<'a>`, or a lifetime with a generic location parameter `<'a, Location: StorageType>`.
+/// The parse will fail if the struct's generics do not match exactly any of these generic patterns.
+///
+/// Fields need a `#[extension_type = ExtensionType::TypeA]` attribute.
+/// Field types can be either `Type` or `Option<Type>`, with generics on the Type as above.
+/// More complex field types should be simplified with type-aliases to this pattern.
+///
+/// # Example
+/// ```ignore
+/// extension_group! {
+///     /// structs that fully own their data or have a sigle lifetime `<'a>`
+///     pub sturct GroupWithLt<'a> {
+///         #[extension_type = ExtensionType::TypeA]
+///         extension_a : TypeA,
+///         #[extension_type = ExtensionType::TypeB]
+///         extension_b : Option<TypeB<'a>>,
+///     }
+///
+///     /// structs that have a lifetime and a different data representation for local and remote
+///     /// In this case the local type gets a `Ecode` implementation and the remote type a `Parse` implementation
+///     pub sturct GroupWithoutLt<'a, Location: StorageType> {
+///         #[extension_type = ExtensionType::TypeB]
+///         extension_b : TypeB<'a>,
+///         #[extension_type = ExtensionType::TypeC]
+///         extension_c : Option<TypeC<'a, Location>>,
+///     }
+/// }
+/// ```
 #[proc_macro]
 pub fn extension_group(input: TokenStream) -> TokenStream {
     let tokens: TokenStream2 = input.clone().into();
@@ -46,8 +77,8 @@ pub fn extension_group(input: TokenStream) -> TokenStream {
     let generation = GenerationStruct::from(transformed);
     output.extend(generation.new_impl());
     output.extend(generation.builder_impl());
-    output.extend(generation.encode_extension_group_impl());
-    output.extend(generation.parse_extension_group_impl());
+    output.extend(generation.encode_extension_group_impl().unwrap());
+    output.extend(generation.parse_extension_group_impl().unwrap());
     output.into()
 }
 

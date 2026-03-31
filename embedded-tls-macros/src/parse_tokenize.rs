@@ -19,10 +19,18 @@ unsynn! {
     pub keyword StorageTypeTrait = "StorageType";
     pub keyword NextKw = "Next";
     pub keyword TruncKw = "Trunc";
-    pub keyword NilType = "Nil";
+    pub keyword NilTypeKw = "Nil";
     pub keyword LocalTypeKw = "Local";
     pub keyword RemoteTypeKw = "Remote";
+    pub keyword ParseEncodeKw = "parse_encode";
     pub keyword ExtensionTypeKw = "extension_type";
+
+    #[derive(Clone, Default)]
+    pub struct NilType(Crate, PathSep, ParseEncodeKw, PathSep, NilTypeKw);
+    #[derive(Clone, Default)]
+    pub struct LocalType(Crate, PathSep, ParseEncodeKw, PathSep, LocalTypeKw);
+    #[derive(Clone, Default)]
+    pub struct RemoteType(Crate, PathSep, ParseEncodeKw, PathSep, RemoteTypeKw);
 
     #[derive(Clone)]
     pub struct Visibility(Option<_Visibility>);

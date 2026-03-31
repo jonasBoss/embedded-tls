@@ -19,8 +19,6 @@ make_zerocopy_list! {
     ///     ProtocolName protocol_name_list<2..2^16-1>
     /// } ProtocolNameList;
     /// ```
-    #[derive(Debug, Clone)]
-    #[cfg_attr(feature = "defmt", derive(defmt::Format))]
     pub struct ProtocolNameList<'a, Location>(ProtocolName<'a>);
 }
 

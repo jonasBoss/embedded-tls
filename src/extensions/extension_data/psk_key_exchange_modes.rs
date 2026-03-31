@@ -29,8 +29,6 @@ impl Encode for PskKeyExchangeMode {
 }
 
 make_zerocopy_list! {
-    #[lenght = u8]
-    #[derive(Debug, Clone)]
-    #[cfg_attr(feature = "defmt", derive(defmt::Format))]
+    #[length = u8]
     pub struct PskKeyExchangeModes<'a, Location>(PskKeyExchangeMode);
 }

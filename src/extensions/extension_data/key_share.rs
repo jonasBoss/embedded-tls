@@ -21,8 +21,6 @@ impl Encode for KeyShareServerHello<'_> {
 }
 
 make_zerocopy_list! {
-    #[derive(Debug, Clone)]
-    #[cfg_attr(feature = "defmt", derive(defmt::Format))]
     pub struct KeyShareClientHello<'a, Location>(KeyShareEntry<'a>);
 }
 

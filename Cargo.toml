@@ -15,6 +15,7 @@ keywords = ["embedded", "async", "tls", "no_std", "network"]
 exclude = [".github"]
 
 [dependencies]
+embedded-tls-macros = { path = "embedded-tls-macros" }
 portable-atomic = { version = "1.6.0", default-features = false }
 p256 = { version = "0.13", default-features = false, features = [ "ecdh", "ecdsa", "sha256" ] }
 p384 = { version = "0.13", default-features = false, features = [ "ecdsa", "sha384" ], optional = true }

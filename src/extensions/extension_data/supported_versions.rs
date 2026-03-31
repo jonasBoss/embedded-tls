@@ -23,9 +23,7 @@ impl Parse<'_> for ProtocolVersion {
 pub const TLS13: ProtocolVersion = ProtocolVersion(0x0304);
 
 make_zerocopy_list! {
-    #[lenght = u8]
-    #[derive(Debug, Clone)]
-    #[cfg_attr(feature = "defmt", derive(defmt::Format))]
+    #[length = u8]
     pub struct SupportedVersionsClientHello<'a, Location>(ProtocolVersion);
 }
 

@@ -1,7 +1,5 @@
 use crate::{TlsError, buffer::CryptoBuffer, parse_buffer::ParseBuffer};
 
-mod extension_group_macro;
-
 pub mod extension_data;
 pub mod messages;
 
