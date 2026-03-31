@@ -3,7 +3,7 @@ use crate::buffer::CryptoBuffer;
 use crate::TlsError;
 use crate::parse_buffer::{ParseBuffer, ParseError};
 use crate::parse_encode::{
-    DynIterList, Encode, Local, Parse, Remote, StorageType, ZerocopyList, make_zerocopy_list,
+    Encode, Local, Parse, Remote, StorageType, ZeroCopyList, make_zerocopy_list,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -17,7 +17,7 @@ impl<'a> PskIdentity<'a> {
     pub(crate) fn external(identity: &'a [u8]) -> Self {
         Self {
             identity,
-            // set this to zeor as per RFC for externaly established identities
+            // set this to zero as per RFC for externaly established identities
             obfuscated_ticket_age: 0,
         }
     }
@@ -42,15 +42,7 @@ impl Encode for PskIdentity<'_> {
 }
 
 make_zerocopy_list! {
-    #[derive(Debug, Clone)]
-    #[cfg_attr(feature = "defmt", derive(defmt::Format))]
     pub struct PskIdentityList<'a, Location>(PskIdentity<'a>);
-}
-
-impl PartialEq for PskIdentityList<'_, Remote> {
-    fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -63,7 +55,7 @@ impl<'a> Parse<'a> for Binders<'a, Remote> {
     fn parse(buf: &mut ParseBuffer<'a>) -> Result<Self, TlsError> {
         let len = buf.read_u16()? as usize;
         let mut buf = buf.slice(len)?;
-        Ok(Self(ZerocopyList::parse(&mut buf)?))
+        Ok(Self(ZeroCopyList::parse(&mut buf)?))
     }
 }
 
@@ -77,10 +69,10 @@ impl<'a> Binders<'a, Remote> {
     }
 }
 
-impl Encode for Binders<'_, Local> {
+impl<T: Iterator<Item = u8>> Encode for Binders<'_, Local<T>> {
     fn encode(self, buf: &mut CryptoBuffer) -> Result<(), TlsError> {
         buf.with_u16_length(|buf| {
-            for len in self.0.0 {
+            for len in self.0 {
                 buf.push(len)?;
                 for _ in 0..len {
                     buf.push(0)?;
@@ -91,22 +83,34 @@ impl Encode for Binders<'_, Local> {
     }
 }
 
-impl<'a> Binders<'a, Local> {
-    pub fn placeholders(iter: &'a mut dyn Iterator<Item = u8>) -> Self {
-        Self(DynIterList(iter))
+impl<'a, T: Iterator<Item = u8>> Binders<'a, Local<T>> {
+    pub fn placeholders(iter: T) -> Self {
+        Self(iter)
     }
 }
 
-#[derive(Debug, Clone)]
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+// todo: create the impl with a macro. add debug, clone, eq, defmt::format to the macro
 pub struct PreSharedKeyClientHello<'a, Location>
 where
     Location: StorageType,
 {
-    pub identities: PskIdentityList<'a, Location>,
+    pub identities: PskIdentityList<'a, Location::Trunc>,
     /// The list of binders must be the same lenght as the list of identities.
     /// For encoding these just reserve space in the buffer, as the binders are calculated seperately.
-    pub binders: Binders<'a, Location>,
+    pub binders: Binders<'a, <Location::Next as StorageType>::Trunc>,
+}
+
+impl<'a, T1, T2> PreSharedKeyClientHello<'a, Local<T1, Local<T2>>> {
+    pub fn new(identities: PskIdentityList<'a, Local<T1>>, binders: Binders<'a, Local<T2>>) -> Self
+    where
+        PskIdentityList<'a, Local<T1>>: Encode,
+        Binders<'a, Local<T2>>: Encode,
+    {
+        Self {
+            identities,
+            binders,
+        }
+    }
 }
 
 impl<'a> Parse<'a> for PreSharedKeyClientHello<'a, Remote> {
@@ -127,7 +131,11 @@ impl<'a> Parse<'a> for PreSharedKeyClientHello<'a, Remote> {
     }
 }
 
-impl Encode for PreSharedKeyClientHello<'_, Local> {
+impl<'a, T1, T2> Encode for PreSharedKeyClientHello<'a, Local<T1, Local<T2>>>
+where
+    PskIdentityList<'a, Local<T1>>: Encode,
+    Binders<'a, Local<T2>>: Encode,
+{
     fn encode(self, buf: &mut CryptoBuffer) -> Result<(), TlsError> {
         let Self {
             identities,

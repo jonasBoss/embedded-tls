@@ -86,66 +86,47 @@ where
             .into_iter()
             .map(ServerName::hostname);
 
-        let mut psk_identities_iter;
-        let mut psk_binders_iter;
-        let psk = if let Some((_, identities)) = &self.config.psk {
-            psk_identities_iter = identities.iter().map(|&i| PskIdentity::external(i));
-            psk_binders_iter = (0..identities.len())
-                .map(|_| <CipherSuite::Hash as OutputSizeUser>::output_size() as u8);
+        let psk = self.config.psk.map(|(_, identities)| {
+            PreSharedKeyClientHello::new(
+                PskIdentityList::new(identities.iter().map(|&i| PskIdentity::external(i))),
+                Binders::placeholders(
+                    (0..identities.len())
+                        .map(|_| <CipherSuite::Hash as OutputSizeUser>::output_size() as u8),
+                ),
+            )
+        });
+        // if let Some(psk) = psk {
+        //     psk.encode(buf);
+        // }
 
-            Some(PreSharedKeyClientHello {
-                identities: PskIdentityList::new(&mut psk_identities_iter),
-                binders: Binders::placeholders(&mut psk_binders_iter),
-            })
-        } else {
-            None
-        };
         let mut alp_iter = self.config.alpn_protocols.map(|list| list.iter().copied());
-
-        ClientHelloExtension {
+        ClientHelloExtension::new(
             // Section 4.2.1.  Supported Versions
             // Implementations of this specification MUST send this extension in the
             // ClientHello containing all versions of TLS which they are prepared to
             // negotiate
-            supported_versions: SupportedVersionsClientHello::new(&mut Some(TLS13).into_iter()),
-            signature_algorithms: SignatureAlgorithms::new(
-                &mut self.config.signature_schemes.iter().copied(),
-            ),
-            max_fragment_length: self.config.max_fragment_length,
-            supported_groups: SupportedGroups::new(&mut self.config.named_groups.iter().copied()),
-            psk_key_exchange_modes: Some(PskKeyExchangeModes::new(
-                &mut Some(PskKeyExchangeMode::PskDheKe).into_iter(),
-            )),
-            key_share: KeyShareClientHello::new(
-                &mut Some(KeyShareEntry {
-                    group: NamedGroup::Secp256r1,
-                    opaque: public_key,
-                })
+            SupportedVersionsClientHello::new(core::iter::once(TLS13)),
+            SignatureAlgorithms::new(self.config.signature_schemes.iter().copied()),
+            SupportedGroups::new(self.config.named_groups.iter().copied()),
+            KeyShareClientHello::new(core::iter::once(KeyShareEntry {
+                group: NamedGroup::Secp256r1,
+                opaque: public_key,
+            })),
+        )
+        .max_fragment_length(self.config.max_fragment_length)
+        .psk_key_exchange_modes(PskKeyExchangeModes::new(core::iter::once(
+            PskKeyExchangeMode::PskDheKe,
+        )))
+        .server_name(ServerNameList::new(
+            self.config
+                .server_name
+                .map(ServerName::hostname)
                 .into_iter(),
-            ),
-            server_name: Some(ServerNameList::new(&mut server_name_iter)),
-            // Section 4.2
-            // When multiple extensions of different types are present, the
-            // extensions MAY appear in any order, with the exception of
-            // "pre_shared_key" which MUST be the last extension in
-            // the ClientHello.
-            psk,
-
-            signature_algorithms_cert: None,
-            status_request: None,
-            use_srtp: None,
-            heartbeat: None,
-            alp_negotiation: alp_iter.as_mut().map(|iter| ProtocolNameList::new(iter)),
-            signed_cert_timestamp: None,
-            client_cert_type: None,
-            server_cert_type: None,
-            padding: None,
-            early_data: None,
-            cookie: None,
-            certificate_authorities: None,
-            post_handshake_auth: None,
-        }
-        .encode(buf)
+        ))
+        .psk(psk)
+        .alp_negotiation(alp_iter.as_mut().map(|iter| ProtocolNameList::new(iter)));
+        todo!()
+        //.encode()
     }
 
     pub fn finalize(

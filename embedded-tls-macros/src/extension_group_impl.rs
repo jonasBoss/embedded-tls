@@ -1,7 +1,7 @@
 use unsynn::{quote, ToTokens, TokenStream, TokenTree};
 
 use crate::{
-    parse_tokenize::{Path, RemoteTypeKw, Struct},
+    parse_tokenize::{Path, RemoteType, Struct},
     GenerationStruct,
 };
 
@@ -37,7 +37,7 @@ impl GenerationStruct {
         let where_bounds = self
             .iter_fields()
             .map(|field| field.ty.make_mandatory())
-            .map(|ty| quote! {#ty : Encode,});
+            .map(|ty| quote! {#ty : crate::parse_encode::Encode,});
         let encode_exprs = self
             .iter_fields()
             .zip(info.extension_types)
@@ -63,7 +63,7 @@ impl GenerationStruct {
             });
 
         Ok(quote! {
-            impl #geneics_spread Encode for #name #generics
+            impl #geneics_spread crate::parse_encode::Encode for #name #generics
             where #{where_bounds}
             {
                 fn encode(self, buf: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
@@ -80,10 +80,10 @@ impl GenerationStruct {
         let generics = self
             .generics
             .clone()
-            .map_location(|_| RemoteTypeKw::default());
+            .map_location(|_| RemoteType::default());
         let impl_generics = generics
             .clone()
-            .map_location(|_| Option::<RemoteTypeKw>::None);
+            .map_location(|_| Option::<RemoteType>::None);
         let name = &self.name;
         let where_bounds = self
             .iter_fields()
@@ -91,9 +91,9 @@ impl GenerationStruct {
                 field
                     .ty
                     .make_mandatory()
-                    .map(|f_type| f_type.map_location(|_| RemoteTypeKw::default()))
+                    .map(|f_type| f_type.map_location(|_| RemoteType::default()))
             })
-            .map(|ty| quote! { #ty: Parse #lt_genric, });
+            .map(|ty| quote! { #ty: crate::parse_encode::Parse #lt_genric, });
         let field_declarations = self.iter_fields().map(|field| {
             let name = &field.name;
             quote! { let mut #name = None; }
@@ -134,7 +134,7 @@ impl GenerationStruct {
         });
 
         Ok(quote! {
-            impl #impl_generics Parse for #name #generics
+            impl #impl_generics crate::parse_encode::Parse #lt_genric for #name #generics
             where #{ where_bounds }
             {
                 fn parse(buf: &mut crate::parse_buffer::ParseBuffer #lt_genric) -> Result<Self, crate::TlsError> {

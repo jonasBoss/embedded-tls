@@ -18,22 +18,19 @@ impl GenerationStruct {
         let generics = self.type_list_with_optional_as_nil();
         let generics_spread = generics.spread_non_nil();
         let name = &self.name;
-        let where_bound = self.iter_mandatory_fields().map(|field| {
-            (
-                field.ty.clone(),
-                Colon::new(),
-                EncodeTrait::default(),
-                Comma::default(),
-            )
+        // todo: we probably don't need the where bounds
+        let where_bound = self.iter_mandatory_fields().map(|StructField { ty, .. }| {
+            quote! {
+                #ty : crate::parse_encode::Encode,
+            }
         });
-        let args = self.iter_mandatory_fields().map(|field| {
-            (
-                field.name.clone(),
-                Colon::default(),
-                field.ty.clone(),
-                Comma::default(),
-            )
-        });
+        let args = self
+            .iter_mandatory_fields()
+            .map(|StructField { name, ty, .. }| {
+                quote! {
+                    #name : #ty,
+                }
+            });
         quote! {
             impl #generics_spread #name #generics
             where #{where_bound} {
@@ -67,6 +64,7 @@ impl GenerationStruct {
         let new = Ident::new("New", Span::call_site());
         let generics = self.type_list_generic().replace_at(idx, new.clone());
         let name = &field.name;
+        let new_name = format!("new_{name}");
         let ty = field.ty.make_mandatory().map(|field_type| {
             field_type.map_location(|list| LocalTypeList {
                 list: vec![(list.list[0].0, NilOrIdent::Ident(new.clone()))],
@@ -80,22 +78,24 @@ impl GenerationStruct {
         let struct_name = &self.name;
         let field_names = self
             .iter_fields()
-            .map(|field| (field.name.clone(), Comma::new()));
+            .map(|StructField { name, .. }| quote! { #name,});
         let field_names_except_this = self
             .iter_fields()
             .enumerate()
-            .filter_map(|(i, field)| (i != idx).then_some((field.name.clone(), Comma::new())));
+            .filter_map(|(i, StructField { name, .. })| (i != idx).then_some(quote! {#name,}));
         quote! {
             pub fn #name #new_generic(
                 self,
-                #name: #ty
-            ) -> #struct_name #generics {
+                #new_name: impl ::core::convert::Into<Option<#ty>>
+            ) -> #struct_name #generics
+            where #ty : crate::parse_encode::Encode,
+            {
                 let Self {
                     #{ field_names }
                 } = self;
                 #struct_name {
                     #{ field_names_except_this }
-                    #name: Some(#name)
+                    #name: #new_name.into()
                 }
             }
         }
@@ -166,7 +166,7 @@ pub struct LocalTypeList {
 }
 impl ToTokens for LocalTypeList {
     fn to_tokens(&self, tokens: &mut unsynn::TokenStream) {
-        let local = LocalTypeKw::default();
+        let local = LocalType::default();
         let nil = NilType::default();
         if self.list.is_empty() {
             tokens.extend(quote! { #local<#nil> });

@@ -144,13 +144,5 @@ impl SignatureScheme {
 }
 
 make_zerocopy_list! {
-    #[derive(Debug, Clone)]
-    #[cfg_attr(feature = "defmt", derive(defmt::Format))]
     pub struct SignatureAlgorithms<'a, Location>(SignatureScheme);
-}
-
-impl PartialEq for SignatureAlgorithms<'_, Remote> {
-    fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
-    }
 }
