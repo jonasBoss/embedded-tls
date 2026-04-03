@@ -64,6 +64,7 @@ impl<#[cfg(not(feature = "defmt"))] T: Debug, #[cfg(feature = "defmt")] T: Debug
 pub(crate) trait StorageType {
     /// Next element when used as a type-list
     type Next: StorageType;
+    type Inner: StorageType;
     /// This element with the type-list truncated
     type Trunc: StorageType;
 
@@ -79,6 +80,7 @@ pub struct Remote;
 impl StorageType for Remote {
     type Next = Remote;
     type Trunc = Remote;
+    type Inner = Remote;
 
     type ListType<'a, Item> = ZeroCopyList<&'a [u8], Item>;
     type Binders<'a> = ZeroCopyList<&'a [u8], SliceU8<'a>>;
@@ -91,6 +93,7 @@ pub struct Local<T, Next = Nil>(PhantomData<(T, Next)>);
 impl<T, Next: StorageType> StorageType for Local<T, Next> {
     type Next = Next;
     type Trunc = Local<T, Nil>;
+    type Inner = Local<T, Nil>;
     type ListType<'a, Item> = ZeroCopyList<T, Item>;
     type Binders<'a> = T; // for binders we only provide the lengh for each binder locally
 }
@@ -103,6 +106,7 @@ pub struct Nil;
 impl StorageType for Nil {
     type Next = Nil;
     type Trunc = Nil;
+    type Inner = Nil;
     type ListType<'a, Item> = Nil;
     type Binders<'a> = Nil;
 }
