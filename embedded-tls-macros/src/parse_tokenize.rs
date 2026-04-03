@@ -17,10 +17,10 @@ unsynn! {
     pub keyword A = "a";
     pub keyword LocationKw = "Location";
     pub keyword StorageTypeTrait = "StorageType";
-    pub keyword NextKw = "Next";
-    pub keyword TruncKw = "Trunc";
+    pub keyword RightKw = "Right";
+    pub keyword LeftKw = "Left";
     pub keyword NilTypeKw = "Nil";
-    pub keyword LocalTypeKw = "Local";
+    pub keyword TreeTypeKw = "TypeTree";
     pub keyword RemoteTypeKw = "Remote";
     pub keyword ParseEncodeKw = "parse_encode";
     pub keyword ExtensionTypeKw = "extension_type";
@@ -28,7 +28,7 @@ unsynn! {
     #[derive(Clone, Default)]
     pub struct NilType(Crate, PathSep, ParseEncodeKw, PathSep, NilTypeKw);
     #[derive(Clone, Default)]
-    pub struct LocalType(Crate, PathSep, ParseEncodeKw, PathSep, LocalTypeKw);
+    pub struct TreeType(Crate, PathSep, ParseEncodeKw, PathSep, TreeTypeKw);
     #[derive(Clone, Default)]
     pub struct RemoteType(Crate, PathSep, ParseEncodeKw, PathSep, RemoteTypeKw);
 
@@ -114,7 +114,7 @@ unsynn! {
     pub struct LocationAsStorageTypeTrunc{
         pub base_type: LocationAsStorageType,
         pub path_sep: PathSep,
-        pub trunc: TruncKw,
+        pub trunc: LeftKw,
     }
 
     #[derive(Clone)]
@@ -171,7 +171,7 @@ pub struct LocationAsStorageType {
 impl ToTokens for LocationAsStorageType {
     fn to_tokens(&self, tokens: &mut unsynn::TokenStream) {
         let mut location = LocationKw::default().to_token_stream();
-        let next = NextKw::default();
+        let next = RightKw::default();
         let storage_type = StorageTypeTrait::default();
         for _ in 0..self.depth {
             location = quote!(<#location::#next as #storage_type>);
@@ -281,6 +281,14 @@ impl<T> Generics<T> {
     pub fn has_lifetime(&self) -> bool {
         self.0.is_some()
     }
+    pub fn get_location(&self) -> Option<T>
+    where
+        T: Clone,
+    {
+        let mut inner = None;
+        self.clone().map_location(|gen| inner = Some(gen));
+        inner
+    }
 }
 
 impl<T> FieldType<T> {
@@ -315,6 +323,12 @@ impl<T> StructField<T> {
             colon,
             ty,
         }
+    }
+    pub fn get_location(&self) -> Option<T>
+    where
+        T: Clone,
+    {
+        self.ty.inner().generics.get_location()
     }
 }
 

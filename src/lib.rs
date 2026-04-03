@@ -71,7 +71,6 @@ pub mod parse_encode;
 pub mod read_buffer;
 mod record;
 mod record_reader;
-mod test_encode;
 mod write_buffer;
 
 pub use config::UnsecureProvider;

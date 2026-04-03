@@ -32,7 +32,7 @@ impl std::fmt::Display for Error {
     }
 }
 
-/// generate Parse, Encode, and a builder method for a extension group.
+/// generate Parse, crate::parse_encode::Encode, and a builder method for a extension group.
 ///
 /// # Usage
 ///
@@ -54,7 +54,7 @@ impl std::fmt::Display for Error {
 ///         extension_b : Option<TypeB<'a>>,
 ///     }
 ///
-///     /// structs that have a lifetime and a different data representation for local and remote
+///     /// structs that have a lifetime and a different data representation for local and crate::parse_encode::remote
 ///     /// In this case the local type gets a `Ecode` implementation and the remote type a `Parse` implementation
 ///     pub sturct GroupWithoutLt<'a, Location: StorageType> {
 ///         #[extension_type = ExtensionType::TypeB]
@@ -129,12 +129,12 @@ mod tests {
         let expected = quote! {
             /// some documentation
             pub(crate) struct MyStruct<'a, Location: StorageType> {
-                field1: Type1<'a, Location::Trunc>,
+                field1: Type1<'a, Location::Left>,
                 /// more documentation
                 field2: Type2,
-                field3: Option<Type3<'a, <Location::Next as StorageType>::Trunc>>,
+                field3: Option<Type3<'a, <Location::Right as StorageType>::Left>>,
                 field4: Option<Type4<'a>>,
-                field5: Type5<'a, <<Location::Next as StorageType>::Next as StorageType>::Trunc>
+                field5: Type5<'a, <<Location::Right as StorageType>::Right as StorageType>::Left>
             }
         };
         assert_code_equal(expected, generated);
@@ -147,16 +147,18 @@ mod tests {
 
         let generated = transformed.new_impl();
         let expected = quote! {
-            impl<'a, E1, E3> MyStruct<'a, Local<E1, Local<Nil, Local<E3, Nil>>>>
+            impl<'a, E1, E3> MyStruct<'a, crate::parse_encode::TypeTree<E1, crate::parse_encode::TypeTree<crate::parse_encode::Nil, crate::parse_encode::TypeTree<E3, crate::parse_encode::Nil>>>>
             where
-                Type1<'a, Local<E1, Nil>>: Encode,
-                Type2: Encode,
-                Type5<'a, Local<E3, Nil>>: Encode,
+                E1: crate::parse_encode::StorageType,
+                Type1<'a, E1>: crate::parse_encode::Encode,
+                Type2: crate::parse_encode::Encode,
+                E3: crate::parse_encode::StorageType,
+                Type5<'a, E3>: crate::parse_encode::Encode,
             {
                 pub fn new(
-                    field1: Type1<'a, Local<E1, Nil>>,
+                    field1: Type1<'a, E1>,
                     field2: Type2,
-                    field5: Type5<'a, Local<E3, Nil>>,
+                    field5: Type5<'a, E3>,
                 ) -> Self {
                     Self { field1, field2, field5, field3: None, field4: None, }
                 }
@@ -172,20 +174,31 @@ mod tests {
 
         let generated = transformed.builder_impl();
         let expected = quote! {
-            impl<'a, E1, E2, E3> MyStruct<'a, Local<E1, Local<E2, Local<E3, Nil>>>> {
+            impl<'a, E1, E2, E3> MyStruct<'a, crate::parse_encode::TypeTree<E1, crate::parse_encode::TypeTree<E2, crate::parse_encode::TypeTree<E3, crate::parse_encode::Nil>>>>
+            where
+                E1: crate::parse_encode::StorageType,
+                E2: crate::parse_encode::StorageType,
+                E3: crate::parse_encode::StorageType,
+            {
                 pub fn field3<New>(
                     self,
-                    field3: Type3<'a, Local<New, Nil>>
-                ) -> MyStruct<'a, Local<E1, Local<New, Local<E3, Nil>>>> {
+                    new_field3: impl ::core::convert::Into<Option<Type3<'a, New>>>
+                ) -> MyStruct<'a, crate::parse_encode::TypeTree<E1, crate::parse_encode::TypeTree<New, crate::parse_encode::TypeTree<E3, crate::parse_encode::Nil>>>>
+                where
+                    Type3<'a, New> : crate::parse_encode::Encode,
+                    New: crate::parse_encode::StorageType,
+                {
                     let Self { field1, field2, field3, field4, field5, } = self;
-                    MyStruct { field1, field2, field4, field5, field3: Some (field3) }
+                    MyStruct { field1, field2, field4, field5, field3: new_field3.into() }
                 }
                 pub fn field4 (
                     self,
-                    field4: Type4<'a>
-                ) -> MyStruct<'a, Local<E1, Local<E2, Local<E3, Nil>>>> {
+                    new_field4:  impl ::core::convert::Into<Option<Type4<'a>>>
+                ) -> MyStruct<'a, crate::parse_encode::TypeTree<E1, crate::parse_encode::TypeTree<E2, crate::parse_encode::TypeTree<E3, crate::parse_encode::Nil>>>>
+                where Type4<'a>: crate::parse_encode::Encode,
+                {
                     let Self { field1, field2, field3, field4, field5, } = self;
-                    MyStruct { field1, field2, field3, field5, field4: Some (field4) }
+                    MyStruct { field1, field2, field3, field5, field4: new_field4.into() }
                 }
             }
         };
@@ -199,13 +212,16 @@ mod tests {
 
         let generated = transformed.encode_extension_group_impl().unwrap();
         let expected = quote! {
-            impl<'a, E1, E2, E3> Encode for MyStruct<'a, Local<E1, Local<E2, Local<E3, Nil>>>>
+            impl<'a, E1, E2, E3> crate::parse_encode::Encode for MyStruct<'a, crate::parse_encode::TypeTree<E1, crate::parse_encode::TypeTree<E2, crate::parse_encode::TypeTree<E3, crate::parse_encode::Nil>>>>
             where
-                Type1<'a, Local<E1, Nil>>: Encode,
-                Type2: Encode,
-                Type3<'a, Local<E2, Nil>>: Encode,
-                Type4<'a>: Encode,
-                Type5<'a, Local<E3, Nil>>: Encode,
+                Type1<'a, E1>: crate::parse_encode::Encode,
+                Type2: crate::parse_encode::Encode,
+                Type3<'a, E2>: crate::parse_encode::Encode,
+                Type4<'a>: crate::parse_encode::Encode,
+                Type5<'a, E3>: crate::parse_encode::Encode,
+                E1: crate::parse_encode::StorageType,
+                E2: crate::parse_encode::StorageType,
+                E3: crate::parse_encode::StorageType,
             {
                 fn encode(
                     self,
@@ -213,29 +229,21 @@ mod tests {
                 ) -> Result<(), crate::TlsError> {
                     buf.with_u16_length(|buf| {
                         SomeEnum::Type1.encode(buf)?;
-                        buf.with_u16_length(|buf| self.field1.encode(buf))
-                    })?;
-                    buf.with_u16_length(|buf| {
+                        buf.with_u16_length(|buf| self.field1.encode(buf))?;
                         SomeEnum::Type2.encode(buf)?;
-                        buf.with_u16_length(|buf| self.field2.encode(buf))
-                    })?;
-                    if let Some(field) = self.field3 {
-                        buf.with_u16_length(|buf| {
+                        buf.with_u16_length(|buf| self.field2.encode(buf))?;
+                        if let Some(field) = self.field3 {
                             SomeEnum::Type3.encode(buf)?;
-                            buf.with_u16_length(|buf| field.encode(buf))
-                        })?;
-                    }
-                    if let Some(field) = self.field4 {
-                        buf.with_u16_length(|buf| {
+                            buf.with_u16_length(|buf| field.encode(buf))?;
+                        }
+                        if let Some(field) = self.field4 {
                             SomeEnum::Type4.encode(buf)?;
-                            buf.with_u16_length(|buf| field.encode(buf))
-                        })?;
-                    }
-                    buf.with_u16_length(|buf| {
+                            buf.with_u16_length(|buf| field.encode(buf))?;
+                        }
                         path::SomeEnum::Type12.encode(buf)?;
-                        buf.with_u16_length(|buf| self.field5.encode(buf))
-                    })?;
-                    Ok(())
+                        buf.with_u16_length(|buf| self.field5.encode(buf))?;
+                        Ok(())
+                    })
                 }
             }
         };
@@ -250,13 +258,13 @@ mod tests {
         let generated = transformed.parse_extension_group_impl().unwrap();
         // this is a string so we don't need to bump the recursion limit for the tests
         let expected = r#"
-            impl<'a> Parse for MyStruct<'a, Remote>
+            impl<'a> crate::parse_encode::Parse<'a> for MyStruct<'a, crate::parse_encode::Remote>
             where
-                Type1<'a, Remote>: Parse<'a>,
-                Type2: Parse<'a>,
-                Type3<'a, Remote>: Parse<'a>,
-                Type4<'a>: Parse<'a>,
-                Type5<'a, Remote>: Parse<'a>,
+                Type1<'a, crate::parse_encode::Remote>: crate::parse_encode::Parse<'a>,
+                Type2: crate::parse_encode::Parse<'a>,
+                Type3<'a, crate::parse_encode::Remote>: crate::parse_encode::Parse<'a>,
+                Type4<'a>: crate::parse_encode::Parse<'a>,
+                Type5<'a, crate::parse_encode::Remote>: crate::parse_encode::Parse<'a>,
             {
                 fn parse(
                     buf: &mut crate::parse_buffer::ParseBuffer<'a>,
@@ -274,13 +282,16 @@ mod tests {
                         let extension_type = ExtensionType::parse(&mut buf);
                         let ext_len = buf.read_u16()? as usize;
                         let mut ext_data = buf.slice(ext_len)?;
+
                         let ext_type = match extension_type {
                             Ok(ext_type) => ext_type,
                             Err(crate::TlsError::AbortHandshake(_, _)) => extension_type?,
                             Err(_) => continue,
                         };
+
                         debug!("Read extension type {:?}", ext_type);
                         trace!("Extension data length: {}", ext_len);
+
                         match ext_type {
                             SomeEnum::Type1 => {
                                 if field1.is_some() {
