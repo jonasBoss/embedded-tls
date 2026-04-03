@@ -62,11 +62,10 @@ impl<#[cfg(not(feature = "defmt"))] T: Debug, #[cfg(feature = "defmt")] T: Debug
 /// Currently only the `ListType` is provided, used by the [`List`] as its internal data storage.
 /// This may be extende with more associated types for different containers in the future.
 pub(crate) trait StorageType {
-    /// Next element when used as a type-list
-    type Next: StorageType;
-    type Inner: StorageType;
-    /// This element with the type-list truncated
-    type Trunc: StorageType;
+    /// The right element of a type tree
+    type Right: StorageType;
+    /// The left element of a type tree
+    type Left: StorageType;
 
     /// Storage type for lists
     type ListType<'a, Item>;
@@ -78,37 +77,49 @@ pub(crate) trait StorageType {
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct Remote;
 impl StorageType for Remote {
-    type Next = Remote;
-    type Trunc = Remote;
-    type Inner = Remote;
-
+    type Left = Remote;
+    type Right = Remote;
     type ListType<'a, Item> = ZeroCopyList<&'a [u8], Item>;
     type Binders<'a> = ZeroCopyList<&'a [u8], SliceU8<'a>>;
 }
-
 /// marker type that provides the [`StorageType`] for structures sent to a remote peer
+///
+/// this is usually the leaf node in a [`TypeTree`] and provides the actual type of that node.
 #[derive(Debug)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub struct Local<T, Next = Nil>(PhantomData<(T, Next)>);
-impl<T, Next: StorageType> StorageType for Local<T, Next> {
-    type Next = Next;
-    type Trunc = Local<T, Nil>;
-    type Inner = Local<T, Nil>;
+pub struct Local<T>(PhantomData<T>);
+impl<T> StorageType for Local<T> {
+    type Left = Nil;
+    type Right = Nil;
     type ListType<'a, Item> = ZeroCopyList<T, Item>;
     type Binders<'a> = T; // for binders we only provide the lengh for each binder locally
 }
-
-/// The no type type marker, this is used as the end of list marker for a storage type chain,
-/// as well as for elements that do not require a type generic type for the Local storage.
+/// generic type that allows for nesting of [`StorageType`] implementors in a binary tree like pattern
+#[derive(Debug)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub struct TypeTree<Left, Right = Nil>(PhantomData<(Left, Right)>);
+impl<Left: StorageType, Right: StorageType> StorageType for TypeTree<Left, Right> {
+    type Left = Left;
+    type Right = Right;
+    type ListType<'a, Item> = ();
+    type Binders<'a> = ();
+}
+///
 #[derive(Debug)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct Nil;
 impl StorageType for Nil {
-    type Next = Nil;
-    type Trunc = Nil;
-    type Inner = Nil;
+    type Left = Nil;
+    type Right = Nil;
     type ListType<'a, Item> = Nil;
     type Binders<'a> = Nil;
+}
+impl<Item> Encode for ZeroCopyList<Nil, Item> {
+    fn encode(self, _: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
+        // this impl is provided so that we can encode structs with optional fields where the actual value was never provided.
+        // Those fields have a (simplified) type of `Option<Nil>` and a value of `None`.
+        unreachable!()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,11 +142,6 @@ where
 {
     fn encode(mut self, buf: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
         self.0.try_for_each(|item| item.encode(buf))
-    }
-}
-impl<Item> Encode for ZeroCopyList<Nil, Item> {
-    fn encode(self, _: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
-        unreachable!()
     }
 }
 

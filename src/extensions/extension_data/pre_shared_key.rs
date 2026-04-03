@@ -3,7 +3,7 @@ use crate::buffer::CryptoBuffer;
 use crate::TlsError;
 use crate::parse_buffer::{ParseBuffer, ParseError};
 use crate::parse_encode::{
-    Encode, Local, Parse, Remote, StorageType, ZeroCopyList, make_zerocopy_list,
+    Encode, Local, Parse, Remote, StorageType, TypeTree, ZeroCopyList, make_zerocopy_list,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -94,17 +94,17 @@ pub struct PreSharedKeyClientHello<'a, Location>
 where
     Location: StorageType,
 {
-    pub identities: PskIdentityList<'a, Location::Trunc>,
+    pub identities: PskIdentityList<'a, Location::Left>,
     /// The list of binders must be the same lenght as the list of identities.
     /// For encoding these just reserve space in the buffer, as the binders are calculated seperately.
-    pub binders: Binders<'a, <Location::Next as StorageType>::Trunc>,
+    pub binders: Binders<'a, <Location::Right as StorageType>::Left>,
 }
 
-impl<'a, T1, T2> PreSharedKeyClientHello<'a, Local<T1, Local<T2>>> {
-    pub fn new(identities: PskIdentityList<'a, Local<T1>>, binders: Binders<'a, Local<T2>>) -> Self
+impl<'a, T1: StorageType, T2: StorageType> PreSharedKeyClientHello<'a, TypeTree<T1, TypeTree<T2>>> {
+    pub fn new(identities: PskIdentityList<'a, T1>, binders: Binders<'a, T2>) -> Self
     where
-        PskIdentityList<'a, Local<T1>>: Encode,
-        Binders<'a, Local<T2>>: Encode,
+        PskIdentityList<'a, T1>: Encode,
+        Binders<'a, T2>: Encode,
     {
         Self {
             identities,
@@ -131,10 +131,11 @@ impl<'a> Parse<'a> for PreSharedKeyClientHello<'a, Remote> {
     }
 }
 
-impl<'a, T1, T2> Encode for PreSharedKeyClientHello<'a, Local<T1, Local<T2>>>
+impl<'a, T1: StorageType, T2: StorageType> Encode
+    for PreSharedKeyClientHello<'a, TypeTree<T1, TypeTree<T2>>>
 where
-    PskIdentityList<'a, Local<T1>>: Encode,
-    Binders<'a, Local<T2>>: Encode,
+    PskIdentityList<'a, T1>: Encode,
+    Binders<'a, T2>: Encode,
 {
     fn encode(self, buf: &mut CryptoBuffer) -> Result<(), TlsError> {
         let Self {
