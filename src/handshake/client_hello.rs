@@ -80,24 +80,15 @@ where
         buf.push(1).map_err(|_| TlsError::EncodeError)?;
         buf.push(0).map_err(|_| TlsError::EncodeError)?;
 
-        let mut server_name_iter = self
-            .config
-            .server_name
-            .into_iter()
-            .map(ServerName::hostname);
-
-        let psk = self.config.psk.map(|(_, identities)| {
+        let psk = self.config.psk.as_ref().map(|(_, identities)| {
             PreSharedKeyClientHello::new(
-                PskIdentityList::new(identities.iter().map(|&i| PskIdentity::external(i))),
+                PskIdentityList::new(identities.iter().map(|i| PskIdentity::external(i))),
                 Binders::placeholders(
                     (0..identities.len())
                         .map(|_| <CipherSuite::Hash as OutputSizeUser>::output_size() as u8),
                 ),
             )
         });
-        // if let Some(psk) = psk {
-        //     psk.encode(buf);
-        // }
 
         let mut alp_iter = self.config.alpn_protocols.map(|list| list.iter().copied());
         ClientHelloExtension::new(
@@ -120,13 +111,12 @@ where
         .server_name(ServerNameList::new(
             self.config
                 .server_name
-                .map(ServerName::hostname)
-                .into_iter(),
+                .into_iter()
+                .map(ServerName::hostname),
         ))
         .psk(psk)
-        .alp_negotiation(alp_iter.as_mut().map(|iter| ProtocolNameList::new(iter)));
-        todo!()
-        //.encode()
+        .alp_negotiation(alp_iter.as_mut().map(|iter| ProtocolNameList::new(iter)))
+        .encode(buf)
     }
 
     pub fn finalize(

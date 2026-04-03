@@ -48,15 +48,6 @@ impl Encode for SliceU8<'_> {
     }
 }
 
-#[cfg(not(feature = "defmt"))]
-pub(crate) trait FormatBounds: Debug {}
-#[cfg(feature = "defmt")]
-pub(crate) trait FormatBounds: Debug + defmt::Format {}
-impl<#[cfg(not(feature = "defmt"))] T: Debug, #[cfg(feature = "defmt")] T: Debug + defmt::Format>
-    FormatBounds for T
-{
-}
-
 /// The storage type trait can provide the storage for a struct via a generic parameter
 ///
 /// Currently only the `ListType` is provided, used by the [`List`] as its internal data storage.
@@ -111,7 +102,7 @@ pub struct Nil;
 impl StorageType for Nil {
     type Left = Nil;
     type Right = Nil;
-    type ListType<'a, Item> = Nil;
+    type ListType<'a, Item> = ZeroCopyList<core::iter::Empty<Item>, Item>;
     type Binders<'a> = Nil;
 }
 impl<Item> Encode for ZeroCopyList<Nil, Item> {
@@ -300,6 +291,14 @@ macro_rules! make_zerocopy_list {
         {
             fn encode(self, buf: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
                 make_zerocopy_list!(@encode $len, |buf| self.0.encode(buf))
+            }
+        }
+
+        impl<'a> crate::parse_encode::Encode for $name<'a, $crate::parse_encode::Nil> {
+            fn encode(self, _: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
+                #[cfg(feature = "defmt")]
+                use defmt::unreachable;
+                unreachable!();
             }
         }
 

@@ -37,7 +37,11 @@ impl GenerationStruct {
         let where_bounds = self
             .iter_fields()
             .map(|field| field.ty.make_mandatory())
-            .map(|ty| quote! {#ty : crate::parse_encode::Encode,});
+            .map(|ty| quote! {#ty : crate::parse_encode::Encode,})
+            .chain(
+                self.iter_location_generics()
+                    .map(|loc| quote! {#loc : crate::parse_encode::StorageType, }),
+            );
         let encode_exprs = self
             .iter_fields()
             .zip(info.extension_types)
@@ -46,18 +50,14 @@ impl GenerationStruct {
                 if field.ty.is_optional() {
                     quote! {
                         if let Some(field) = self.#f_name {
-                            buf.with_u16_length(|buf|{
-                                #ext_type.encode(buf)?;
-                                buf.with_u16_length(|buf| field.encode(buf))
-                            })?;
+                            #ext_type.encode(buf)?;
+                            buf.with_u16_length(|buf| field.encode(buf))?;
                         }
                     }
                 } else {
                     quote! {
-                        buf.with_u16_length(|buf|{
-                            #ext_type.encode(buf)?;
-                            buf.with_u16_length(|buf| self.#f_name.encode(buf))
-                        })?;
+                        #ext_type.encode(buf)?;
+                        buf.with_u16_length(|buf| self.#f_name.encode(buf))?;
                     }
                 }
             });
@@ -67,8 +67,10 @@ impl GenerationStruct {
             where #{where_bounds}
             {
                 fn encode(self, buf: &mut crate::buffer::CryptoBuffer) -> Result<(), crate::TlsError> {
-                    #{encode_exprs}
-                    Ok(())
+                    buf.with_u16_length(|buf|{
+                        #{encode_exprs}
+                        Ok(())
+                    })
                 }
             }
         })
