@@ -115,13 +115,9 @@ impl<'a, T1: StorageType, T2: StorageType> PreSharedKeyClientHello<'a, TypeTree<
 
 impl<'a> Parse<'a> for PreSharedKeyClientHello<'a, Remote> {
     fn parse(buf: &mut ParseBuffer<'a>) -> Result<Self, TlsError> {
-        let len = buf.read_u16()? as usize;
-        let mut ident_buf = buf.slice(len)?;
-        let len = buf.read_u16()? as usize;
-        let mut bind_buf = buf.slice(len)?;
         let this = Self {
-            identities: PskIdentityList::parse(&mut ident_buf)?,
-            binders: Binders::parse(&mut bind_buf)?,
+            identities: PskIdentityList::parse(buf)?,
+            binders: Binders::parse(buf)?,
         };
         if this.binders.len() == this.identities.len() {
             Ok(this)
